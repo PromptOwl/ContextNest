@@ -90,7 +90,8 @@ export function run({ input, env, exec, cliPin = bundledCliPin() }) {
     lines.push(
       `⚠ Pinned vault \`${config.vault}\` is not a registered vault (removed, renamed, or ` +
         `misspelled). Retrieval and capture fall back to automatic vault selection. Fix it with ` +
-        `the plugin's \`vault\` setting (or re-register the vault with \`ctx vault add\`).`,
+        `\`"vault"\` in \`~/.contextnest/plugin-settings.json\` or \`CONTEXTNEST_VAULT_ALIAS\` ` +
+        `(or re-register the vault with \`ctx vault add\`).`,
     );
   } else if (config.vault) {
     lines.push(`Pinned vault: \`${config.vault}\` (all queries/captures use it).`);

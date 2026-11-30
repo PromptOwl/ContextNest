@@ -217,7 +217,7 @@ export function getConfig(env = process.env, opts = {}) {
 
   // Accept the unpin sentinel "" or a shape-valid alias (`<alias>` or
   // `<server>/<nest>`); a malformed one ("my vault", "a/b/c", "..") is skipped so it can't reach ctx as a bad
-  // --vault arg. Registry membership is verified by the config command.
+  // --vault arg. Registry membership is checked where the pin is used.
   const rawVault = pick(
     "vault",
     ["CLAUDE_PLUGIN_OPTION_VAULT", "CONTEXTNEST_VAULT_ALIAS"],
