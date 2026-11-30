@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.1
+
+The hookless plugin is now the only Claude Code plugin. Our own marketplace serves it too, so installs from `promptowl/contextnest` move from 0.8.x to this edition, and the hooked plugin is retired. Codex, Gemini/Antigravity and OpenCode keep their hooks.
+
+- **The agents skip vaults that don't exist.** The retriever, capture agent and curator skip a registered vault whose folder is gone instead of erroring on it, and use a vault in the working directory without `--vault`.
+
+## 0.9.0
+
+The directory edition. The Claude plugin directory accepts command hooks only from Verified organizations, so this edition has none. The full plugin stays on our own marketplace.
+
+- **Claude checks your notes when a question needs them,** through the new `check-notes` skill, instead of searching on every prompt.
+- **`keep-notes` saves what you ask to remember and routes corrections to the curator.**
+- **Removed:** the four hooks, the scripts in `core/`, the plugin settings and `/contextnest:config`.
+
 ## 0.8.1
 
 Ready for the Claude plugin directory.

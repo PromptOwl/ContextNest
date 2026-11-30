@@ -1,20 +1,19 @@
 #!/usr/bin/env node
 /**
- * Vendor the shared plugin core into the Claude Code plugin, and render the
- * portable skills.
+ * Render the shared prompts into the Claude Code plugin and the portable skills.
  *
  * `plugins/shared/` is the single source of truth. It is also the plugin root
  * for every agent except Claude Code: Codex, Gemini/Antigravity, OpenCode, Grok
  * Build, Muse Code and Zed read it in place, through a manifest or an install
  * step, so they need no copy. Claude Code keeps its own directory because it
- * runs agents (not skills) and loads every skill in its plugin root. An
- * installed Claude plugin cannot read files outside its own directory, so that
- * plugin keeps a committed copy. This script:
+ * runs agents (not skills) and loads every skill in its plugin root. It ships
+ * no hooks, so it needs no copy of `plugins/shared/core/`, but an installed
+ * Claude plugin cannot read files outside its own directory, so it keeps a
+ * committed copy of each prompt. This script:
  *
- *   1. Copies `plugins/shared/core/*` → `plugins/claude-code/core/*` (byte-identical).
- *   2. Fills the `<!-- BEGIN SHARED -->…<!-- END SHARED -->` region of each
+ *   1. Fills the `<!-- BEGIN SHARED -->…<!-- END SHARED -->` region of each
  *      Claude Code agent/skill markdown file from `plugins/shared/prompts/*.md`.
- *   3. Fills the same region of each portable skill
+ *   2. Fills the same region of each portable skill
  *      (`plugins/shared/skills/<name>/SKILL.md`) from its prompt, in place.
  *
  * Usage:
@@ -23,7 +22,6 @@
  */
 
 import {
-  readdirSync,
   readFileSync,
   writeFileSync,
   mkdirSync,
@@ -33,7 +31,6 @@ import { join, dirname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const SHARED_CORE = join(ROOT, "plugins", "shared", "core");
 const SHARED_PROMPTS = join(ROOT, "plugins", "shared", "prompts");
 const SHARED_SKILLS = join(ROOT, "plugins", "shared", "skills");
 
@@ -52,7 +49,6 @@ const END = "<!-- END SHARED -->";
 const TARGETS = [
   {
     plugin: "claude-code",
-    core: true,
     prompts: [
       { file: "agents/contextnest-retriever.md", prompt: "retriever" },
       { file: "agents/contextnest-capture.md", prompt: "capture" },
@@ -103,14 +99,6 @@ function reconcile(path, expected) {
 
 for (const target of TARGETS) {
   const pluginDir = join(ROOT, "plugins", target.plugin);
-
-  if (target.core) {
-    const destDir = join(pluginDir, "core");
-    for (const name of readdirSync(SHARED_CORE)) {
-      if (!name.endsWith(".js")) continue;
-      reconcile(join(destDir, name), read(join(SHARED_CORE, name)));
-    }
-  }
 
   if (target.skills) {
     for (const [name, prompt] of Object.entries(SKILLS)) {
