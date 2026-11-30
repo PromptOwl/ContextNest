@@ -35,6 +35,6 @@ Start the review comment with this block, then the code findings:
 ### This repo
 
 - Cross-platform correctness (CI runs ubuntu/windows/macOS): CRLF, path separators, no POSIX-only tools.
-- `plugins/claude-code/core/` is a vendored copy — edits belong in `plugins/shared/` followed by `pnpm plugins:sync`.
+- The Claude plugin (`plugins/claude-code/`) ships no `hooks/` or `core/` (the Claude plugin directory accepts command hooks only from Verified organizations); don't bring them back. Its agent/skill prompt bodies are vendored — edits belong in `plugins/shared/prompts/` followed by `pnpm plugins:sync`.
 - MCP tools are registered through the local `tool()` helper, never `server.tool()`; new core tools come from the engine operation catalog.
 - Structure-rules, storage and import changes follow the invariants in CLAUDE.md's engine table; new attacks get a test in `structure-adversarial*.test.ts`.
