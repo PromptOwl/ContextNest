@@ -5,9 +5,8 @@ on:
     branches:
       - main
       - development
-      - directory
   pull_request:
-    branches: [main, development, directory]
+    branches: [main, development]
   workflow_dispatch:
 
 permissions:
