@@ -3,12 +3,11 @@
  *
  * Agent-agnostic. Nothing here imports a Claude-specific API; every module in
  * this directory only reads stdin JSON + environment variables and shells out
- * to the `ctx` CLI. That keeps the same files reusable byte-for-byte by future
- * Codex / Gemini adapters.
+ * to the `ctx` CLI. That keeps the same files usable by every agent's adapter.
  *
- * SINGLE SOURCE OF TRUTH: this file lives at plugins/shared/core/ and is
- * vendored into each agent plugin's core/ directory by scripts/sync-plugins.mjs.
- * Edit it here, then run `pnpm plugins:sync`.
+ * SINGLE SOURCE OF TRUTH: this file lives at plugins/shared/core/, and every
+ * agent with hooks runs it from there. The Claude Code plugin ships no hooks,
+ * so it has no copy.
  */
 
 import { execFileSync } from "node:child_process";
@@ -113,8 +112,8 @@ export const FALSY_VALUES = ["false", "0", "no", "off"];
  * accepts. Plugins can't import the engine (they run as standalone vendored
  * JS), so the rule is duplicated here. An empty string is handled separately:
  * it is the deliberate "unpin" value, not a malformed alias. Note this only
- * validates *shape*; whether the alias is actually registered is checked by
- * the /contextnest:config command, which can consult the registry.
+ * validates *shape*; whether the alias is actually registered is checked
+ * against the registry where the pin is used (see isVaultRegistered).
  */
 // An optional `/<nest>` suffix addresses one nest behind a server-level
 // remote (`ctx vault list` shows those as `<server>/<nest>` rows).
@@ -140,7 +139,7 @@ function readSettingsFile(path) {
  * Claude Code collects userConfig answers once at enable time and exports
  * them as CLAUDE_PLUGIN_OPTION_<KEY> — they cannot be changed afterwards from
  * within a session. Settings override files exist so users CAN change them
- * later (via /contextnest:config or by editing the file); a key present in a
+ * later (by editing the file); a key present in a
  * file therefore beats the frozen env value. Precedence, highest first:
  *
  *   1. <project>/.claude/contextnest.local.json
