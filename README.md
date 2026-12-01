@@ -675,7 +675,7 @@ The mounted directory is the one containing `.context/config.yaml`. The server r
 
 ### Claude Code plugin
 
-The plugin is the quickest way in. Claude checks your notes on each prompt and updates them when you correct something, and the CLI comes with it:
+The plugin is the quickest way in. Claude checks your notes when a question needs them and updates them when you correct something, and the CLI comes with it:
 
 ```text
 /plugin install contextnest --marketplace promptowl/contextnest

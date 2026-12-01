@@ -18,12 +18,10 @@
  * it depends on how the change was requested.
  *
  * PostToolUse cannot block and does not try to: it returns `additionalContext`.
- * In Claude Code the hook is registered `async` (claude-code/hooks/hooks.json):
- * its ctx searches span every nest (up to 45 s), and run synchronously they
- * held the turn after every update. Claude Code hands the result to the model
- * on the next conversation turn, which then finishes the sweep (fanning out
- * curators when the set is large). Other agents' adapters call run() as they
- * see fit (Antigravity parks the report for the next prompt).
+ * Its ctx searches span every nest (up to 45 s). Each agent's adapter calls
+ * run() as it sees fit (Antigravity parks the report for the next prompt);
+ * the model then finishes the sweep, fanning out curators when the set is
+ * large.
  *
  * SINGLE SOURCE OF TRUTH: plugins/shared/core/. Edit here, then `pnpm plugins:sync`.
  */

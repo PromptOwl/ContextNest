@@ -5390,6 +5390,513 @@ const J25: Journey = {
   ],
 };
 
+// ── J26: log your work on a hosted task (ctx task log) ──────────────────────
+// `ctx task log` records an activity entry on a task in a hosted (Community)
+// nest — the remote twin of the local task board (J16). It rides MCP stdio, and
+// `context_task_log` is a hosted-only op the open-source server does not serve,
+// so the "tasknest" remote is the zero-dep stub mock-task-nest.mjs (it advertises
+// context_task_log), spawned by the CLI itself over stdio. The "oldnest" remote
+// is this repo's REAL MCP server against a seeded vault — it genuinely lacks
+// context_task_log, so it proves the "server too old for tasks" guard for real.
+const J26_STUB = join(repoRoot, "tests", "e2e-pkg", "mock-task-nest.mjs");
+
+// A real vault served by the built MCP server, standing in for a nest whose
+// server predates the task log. Seeded once, kept for the suite via `scratch`.
+let j26Old: string | undefined;
+function j26OldServerVault(): string {
+  if (j26Old) return j26Old;
+  requireMcpServer();
+  const dir = mkdtempSync(join(tmpdir(), "cn-j26-old-"));
+  scratch.push(dir);
+  cpSync(join(repoRoot, "fixtures", "minimal-vault"), dir, { recursive: true });
+  j26Old = dir;
+  return dir;
+}
+
+// Register both remotes in the sandbox config dir: "tasknest" → the task stub,
+// "oldnest" → the real MCP server (no task log). The CLI spawns each over stdio,
+// so there is no server for the test to start — only this registry entry.
+function writeTaskRemotes(cfgDir: string): void {
+  const q = (s: string) => JSON.stringify(s);
+  writeFileSync(
+    join(cfgDir, "config.yaml"),
+    [
+      "version: 1",
+      "remotes:",
+      "  tasknest:",
+      "    transport: stdio",
+      `    command: ${q(process.execPath)}`,
+      "    args:",
+      `      - ${q(J26_STUB)}`,
+      "  oldnest:",
+      "    transport: stdio",
+      `    command: ${q(process.execPath)}`,
+      "    args:",
+      `      - ${q(requireMcpServer())}`,
+      `      - ${q(j26OldServerVault())}`,
+      "",
+    ].join("\n"),
+    "utf-8",
+  );
+}
+
+// `task log` against the team nest, as a function so it reads nothing at module
+// load. The leading --vault selects the remote; everything after is the command.
+// No `-y`: a task-log entry is a non-destructive write, so a non-interactive run
+// proceeds without confirmation — these cases succeeding IS that proof.
+const tlog = (...rest: string[]) => ["--vault", "tasknest", "task", "log", ...rest];
+
+const J26: Journey = {
+  id: "J26",
+  title: "Log your work on a hosted task (ctx task log)",
+  // A key is present so the remote write is authorized before the CLI connects;
+  // the stub ignores it. The agent is set per-action (default is blank → "ctx").
+  env: { CONTEXTNEST_API_KEY: "cnst_test" },
+  cases: [
+    {
+      id: "J26-01",
+      title: "Log a note on a remote task; it is recorded and read back, attributed to you (and the agent when given)",
+      actions: [
+        {
+          // Register the remotes, then log: the entry comes back attributed to
+          // the actor the server assigns (you@example.com), tool "ctx" by default.
+          mutate: (_v, cfg) => writeTaskRemotes(cfg),
+          args: tlog("nodes/tasks/free", "--note", "fixed the import, still testing"),
+          stdout: [
+            "Logged on nodes/tasks/free (remote: tasknest)",
+            "ctx on behalf of you@example.com",
+            "fixed the import, still testing",
+          ],
+        },
+        {
+          // CONTEXTNEST_AGENT names the agent on the entry (the only path that
+          // reaches it — see the --agent note in the PR).
+          env: () => ({ CONTEXTNEST_AGENT: "robo" }),
+          args: tlog("nodes/tasks/free", "--note", "still on it"),
+          stdout: ["robo on behalf of you@example.com", "still on it"],
+        },
+      ],
+    },
+    {
+      id: "J26-02",
+      title: "A status (working | done | blocked) rides onto the entry; an invalid status is rejected up front",
+      actions: [
+        {
+          args: tlog("nodes/tasks/free", "--note", "wrapping up", "--status", "done"),
+          stdout: ["on behalf of you@example.com · done", "wrapping up"],
+        },
+        {
+          // Commander rejects the bad value before anything is sent.
+          args: tlog("nodes/tasks/free", "--note", "x", "--status", "bogus"),
+          status: 1,
+          stderr: ["--status must be one of working, done, blocked"],
+        },
+      ],
+    },
+    {
+      id: "J26-03",
+      title: "--claim takes an unassigned task; on one already held it declines and names the current assignee",
+      actions: [
+        {
+          args: tlog("nodes/tasks/free", "--note", "taking this", "--claim"),
+          stdout: ["taking this", "Assigned to you (you@example.com)."],
+        },
+        {
+          // A task id the stub treats as already someone else's.
+          args: tlog("nodes/tasks/taken", "--note", "can I have it", "--claim"),
+          stdout: ["Not claimed — already assigned to lead@example.com."],
+          stdoutNot: ["Assigned to you"],
+        },
+      ],
+    },
+    {
+      id: "J26-04",
+      title: "--json returns the full structured entry (id, entry, claim, assignee)",
+      actions: [
+        {
+          env: () => ({ CONTEXTNEST_AGENT: "robo" }),
+          args: tlog("nodes/tasks/free", "--note", "json please", "--status", "working", "--json"),
+          json: (data) => {
+            const d = data as {
+              id: string;
+              entry: { actor: string; note: string; status?: string; client?: { agent?: string } };
+            };
+            expect(d.id).toBe("nodes/tasks/free");
+            expect(d.entry.actor).toBe("you@example.com");
+            expect(d.entry.note).toBe("json please");
+            expect(d.entry.status).toBe("working");
+            expect(d.entry.client?.agent).toBe("robo");
+          },
+        },
+      ],
+    },
+    {
+      id: "J26-05",
+      title: "Guardrails: refused against a local vault, and refused on a server too old for the task log (nothing written)",
+      actions: [
+        {
+          // No --vault at all → there is no remote, so it refuses before touching
+          // anything. (Runs from the journey's own non-remote cwd.)
+          args: ["task", "log", "nodes/tasks/free", "--note", "x"],
+          status: 1,
+          stderr: ["work on a Community nest", "point --vault at a remote nest"],
+        },
+        {
+          // "oldnest" is the real MCP server, which does not serve context_task_log:
+          // the capability check refuses before any write.
+          args: ["--vault", "oldnest", "task", "log", "nodes/tasks/free", "--note", "x"],
+          status: 1,
+          stderr: [
+            "does not support task fields or the task log",
+            "Upgrade the Community server",
+            "Nothing was written.",
+          ],
+        },
+      ],
+    },
+    {
+      id: "J26-06",
+      title: "A dry run can't preview a remote write — it is refused and nothing is sent",
+      actions: [
+        {
+          // --dry-run is a program-level flag, before the subcommand. A remote
+          // write has no local sandbox to shadow, so it is refused outright.
+          args: ["--dry-run", "--vault", "tasknest", "task", "log", "nodes/tasks/free", "--note", "x"],
+          status: 1,
+          stderr: [
+            "--dry-run cannot preview a write to remote nest",
+            "the sandbox only shadows a local vault",
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+/*
+ * J27 — "I keep my ContextNest setup tidy."
+ *
+ * The three housekeeping commands no earlier journey touches: `vault rename`
+ * (which carries the default pointer), the `hints on|off` toggle and its
+ * persisted switch (<registry>/hints.json), and `welcome --no-open` which
+ * regenerates the welcome page without launching a browser. Pure local — no
+ * mock, no network. The rename cases register two vaults the J14 way (their
+ * own temp dirs via CONTEXTNEST_VAULT_PATH); the hints/welcome cases use the
+ * journey's own sandbox registry and vault.
+ */
+let _j27a: string | undefined;
+let _j27b: string | undefined;
+const j27VaultA = () => {
+  if (!_j27a) {
+    _j27a = mkdtempSync(join(tmpdir(), "cn-journey-j27-A-"));
+    scratch.push(_j27a);
+  }
+  return _j27a;
+};
+const j27VaultB = () => {
+  if (!_j27b) {
+    _j27b = mkdtempSync(join(tmpdir(), "cn-journey-j27-B-"));
+    scratch.push(_j27b);
+  }
+  return _j27b;
+};
+/** The persisted hints switch the CLI writes to <registry>/hints.json. */
+const j27Hints = (cfg: string) =>
+  JSON.parse(readFileSync(join(cfg, "hints.json"), "utf-8")) as { hints?: boolean };
+
+const J27: Journey = {
+  id: "J27",
+  title: "Tidy up the workspace — rename a vault, toggle hints, refresh the welcome page",
+  cases: [
+    {
+      id: "J27-01",
+      title: "Renaming a vault sticks and carries the default",
+      actions: [
+        // Two vaults, each in its own temp dir (cwd stays the neutral journey
+        // dir; `init` writes wherever CONTEXTNEST_VAULT_PATH points).
+        {
+          args: ["init", "--name", "Alpha"],
+          env: () => ({ CONTEXTNEST_VAULT_PATH: j27VaultA() }),
+          stdout: ["Initialized"],
+        },
+        {
+          args: ["init", "--name", "Beta"],
+          env: () => ({ CONTEXTNEST_VAULT_PATH: j27VaultB() }),
+          stdout: ["Initialized"],
+        },
+        // Register both — va becomes the default.
+        { args: () => ["vault", "add", "va", j27VaultA(), "--set-default"] },
+        { args: () => ["vault", "add", "vb", j27VaultB()] },
+        // Rename the default alias; the "(default)" marker confirms the pointer rode along.
+        {
+          args: ["vault", "rename", "va", "alpha"],
+          stdout: ['Renamed "va" → "alpha" (default)'],
+        },
+        // The registry now lists alpha (still default), the old va is gone, vb untouched.
+        {
+          args: ["vault", "list", "--json"],
+          json: (d) => {
+            expect(vaultRow(d, "va"), "old alias va should be gone").toBeUndefined();
+            expect(vaultRow(d, "alpha"), "alpha should exist after rename").toBeDefined();
+            expect(vaultRow(d, "alpha")?.isDefault, "the default should follow the rename").toBe(true);
+            expect(vaultRow(d, "vb"), "vb should be untouched").toBeDefined();
+          },
+        },
+      ],
+    },
+    {
+      id: "J27-02",
+      title: "Renaming refuses a missing alias and a name that's already taken",
+      actions: [
+        {
+          args: ["vault", "rename", "nope", "x"],
+          status: 1,
+          stdout: ['No vault registered under alias "nope".'],
+        },
+        {
+          args: ["vault", "rename", "alpha", "vb"],
+          status: 1,
+          stdout: ['Alias "vb" already exists. Pick another name or remove it first.'],
+        },
+        // Nothing moved: alpha is still the default and vb is still there.
+        {
+          args: ["vault", "list", "--json"],
+          json: (d) => {
+            expect(vaultRow(d, "alpha")?.isDefault, "alpha should still be the default after the refusals").toBe(true);
+            expect(vaultRow(d, "vb"), "vb should still be present").toBeDefined();
+            expect(vaultRow(d, "x"), "the bogus rename target must never have been created").toBeUndefined();
+          },
+        },
+      ],
+    },
+    {
+      id: "J27-03",
+      title: "Hints turn off and back on, and the choice is remembered",
+      actions: [
+        {
+          args: ["hints", "off"],
+          stdout: ["Hints off.", "`ctx hints on` brings them back."],
+          check: (_v, cfg) =>
+            expect(j27Hints(cfg).hints, "hints should persist as off").toBe(false),
+        },
+        {
+          args: ["hints", "on"],
+          stdout: ["Hints on."],
+          check: (_v, cfg) =>
+            expect(j27Hints(cfg).hints, "hints should persist as on").toBe(true),
+        },
+      ],
+    },
+    {
+      id: "J27-04",
+      title: "An unknown hints choice is rejected and the setting is left alone",
+      actions: [
+        {
+          args: ["hints", "bogus"],
+          status: 1,
+          stderr: ['Say "ctx hints on" or "ctx hints off".'],
+          // J27-03 left hints ON; a rejected choice must not flip it.
+          check: (_v, cfg) =>
+            expect(j27Hints(cfg).hints, "a rejected choice must not change the saved setting").toBe(true),
+        },
+      ],
+    },
+    {
+      id: "J27-05",
+      title: "The welcome page regenerates without opening a browser",
+      actions: [
+        // Scaffold the journey's own vault (cwd) so welcome has one to describe.
+        { args: ["init", "--name", "Workspace"], stdout: ["Initialized"] },
+        // Delete the page init made, then prove `welcome --no-open` rebuilds it
+        // headlessly (CONTEXTNEST_NO_BROWSER=1 + --no-open: nothing to open in CI).
+        {
+          mutate: (vault) => rmSync(join(vault, ".context", "welcome.html"), { force: true }),
+          args: ["welcome", "--no-open"],
+          stdout: [
+            "Generated welcome page: .context/welcome.html",
+            /\d+ documents? across \d+ folders?/,
+          ],
+          files: [{ path: ".context/welcome.html", exists: true, contains: "<!DOCTYPE html>" }],
+        },
+      ],
+    },
+  ],
+};
+
+// ── J28: install a vault-hosted skill so your agent can use it (ctx skill) ───
+// `skill install --write` lands files OUTSIDE the vault — in the home config the
+// agent reads (default `--scope user`) or the project root (`--scope project`).
+// A sandbox HOME, created once and cleaned by the suite's afterAll, keeps the
+// user-scope install off the real machine (same approach as J23); the
+// project-scope install lands under the journey's own vault dir (cwd), where the
+// harness can read it back directly.
+const _j28 = { home: "" };
+const j28Home = (): string => {
+  if (!_j28.home) {
+    _j28.home = mkdtempSync(join(tmpdir(), "cn-journey-j28-home-"));
+    scratch.push(_j28.home); // cleaned by the suite's afterAll
+  }
+  return _j28.home;
+};
+
+const J28: Journey = {
+  id: "J28",
+  title: "Install a vault-hosted skill so your agent can use it (consumer)",
+  cases: [
+    {
+      id: "J28-01",
+      title: "A fresh vault with a published skill node is ready to render and install",
+      actions: [
+        { args: ["init", "--name", "Skill Vault"], stdout: ["Initialized"] },
+        // Review off so the skill publishes on add — a published skill is what you share.
+        { args: ["config", "set", "review", "off"], stdout: ["review: off"] },
+        {
+          // A type: skill node must carry a skill.trigger; --trigger supplies it.
+          args: [
+            "add",
+            "nodes/skills/summarize-release",
+            "--type",
+            "skill",
+            "--trigger",
+            "when asked to summarize a release",
+            "--title",
+            "Summarize Release",
+            "-y",
+          ],
+          stdout: ["Created and published nodes/skills/summarize-release", "Version: 1"],
+        },
+        {
+          args: ["list", "--json"],
+          json: (d) => {
+            const row = (d as Array<{ id: string; type: string; status: string }>).find(
+              (r) => r.id === "nodes/skills/summarize-release",
+            );
+            expect(row, "the skill node should be listed").toBeDefined();
+            expect(row?.type, "it should be a skill node").toBe("skill");
+            expect(row?.status, "published and ready to share").toBe("published");
+          },
+        },
+      ],
+    },
+    {
+      id: "J28-02",
+      title: "`skill show` prints the install path and the exact content the harness receives",
+      actions: [
+        {
+          args: ["skill", "show", "nodes/skills/summarize-release"],
+          stdout: [
+            // The install location (separator-agnostic fragments of the header).
+            ".claude",
+            "SKILL.md",
+            // The harness frontmatter the agent reads, keyed to the skill's name/trigger.
+            "name: summarize-release",
+            'description: "when asked to summarize a release"',
+            // The rendered procedure itself.
+            "# Summarize Release",
+            "## Steps",
+          ],
+        },
+      ],
+    },
+    {
+      id: "J28-03",
+      title: "`skill install` lists the files it would write and leaves the disk untouched",
+      actions: [
+        {
+          args: ["skill", "install", "nodes/skills/summarize-release"],
+          stdout: [
+            ".claude",
+            "SKILL.md",
+            "name: summarize-release",
+            "Re-run with --write to install these files.",
+          ],
+          stdoutNot: ["Written to"],
+          // A preview writes nothing: no skill file lands under the project (cwd) vault.
+          check: (vault) =>
+            expect(
+              existsSync(join(vault, ".claude", "skills", "summarize-release", "SKILL.md")),
+              "a preview must not write any file",
+            ).toBe(false),
+        },
+      ],
+    },
+    {
+      id: "J28-04",
+      title: "`skill install --write` lands the files in the agent's home skills path, matching the preview",
+      actions: [
+        {
+          // Default --scope user → the agent's home config. HOME/USERPROFILE are
+          // sandboxed (J23-style) so the real install path is walked without
+          // touching the real machine.
+          args: ["skill", "install", "nodes/skills/summarize-release", "--write"],
+          env: () => ({ HOME: j28Home(), USERPROFILE: j28Home() }),
+          stdout: [
+            "Written to",
+            ".claude",
+            "SKILL.md",
+            // The post-install note tells me how my agent picks it up.
+            "Restart Claude Code",
+            "/summarize-release",
+          ],
+          check: () => {
+            const f = join(j28Home(), ".claude", "skills", "summarize-release", "SKILL.md");
+            expect(existsSync(f), "the skill installs into the agent's home skills path").toBe(true);
+            // Same content the preview showed: harness frontmatter + the loader body.
+            const body = readFileSync(f, "utf-8");
+            expect(body).toContain("name: summarize-release");
+            expect(body).toContain("This is a **loader**");
+          },
+        },
+      ],
+    },
+    {
+      id: "J28-05",
+      title: "A project-scoped install and a full (self-contained) copy write where and what they claim",
+      actions: [
+        {
+          // --scope project → the project root (cwd = this vault), so the harness
+          // reads it back directly. Default loader mode: the trigger + a fetch
+          // instruction, not the steps, so it cannot drift from the vault.
+          args: ["skill", "install", "nodes/skills/summarize-release", "--write", "--scope", "project"],
+          stdout: ["Written to"],
+          files: [
+            {
+              path: ".claude/skills/summarize-release/SKILL.md",
+              exists: true,
+              contains: "This is a **loader**",
+            },
+          ],
+        },
+        {
+          // --mode full previews a self-contained copy: it embeds the procedure
+          // (## Steps) and warns it WILL drift — the opposite trade-off to the loader.
+          args: ["skill", "install", "nodes/skills/summarize-release", "--mode", "full"],
+          stdout: ["Offline snapshot", "## Steps", "This is a full offline copy and WILL drift"],
+          stdoutNot: ["This is a **loader**"],
+        },
+      ],
+    },
+    {
+      id: "J28-06",
+      title: "A non-skill node or missing path is refused with a clear reason and a non-zero exit",
+      actions: [
+        // A plain document is not installable as a skill.
+        { args: ["add", "nodes/notes/plain", "--title", "Plain Doc", "-y"], stdout: ["Version: 1"] },
+        {
+          args: ["skill", "show", "nodes/notes/plain"],
+          status: 1,
+          stderr: ['has type "document", not "skill"'],
+        },
+        {
+          args: ["skill", "install", "nodes/nope"],
+          status: 1,
+          stderr: ["Document not found: nodes/nope"],
+        },
+      ],
+    },
+  ],
+};
+
 describe("[pkg] user journeys — installed bin", () => {
   it("J1 — capture → recall loop", () => {
     runJourney({ installDir: INSTALL, scratch }, J1);
@@ -5478,5 +5985,17 @@ describe("[pkg] user journeys — installed bin", () => {
 
   it("J25 — audit the vault's snapshot trail and rebuild it after a loss", () => {
     runJourney({ installDir: INSTALL, scratch }, J25);
+  });
+
+  it("J26 — log your work on a hosted task (ctx task log)", () => {
+    runJourney({ installDir: INSTALL, scratch }, J26);
+  });
+
+  it("J27 — tidy up the workspace (vault rename, hints, welcome)", () => {
+    runJourney({ installDir: INSTALL, scratch }, J27);
+  });
+
+  it("J28 — install a vault-hosted skill so your agent can use it (ctx skill)", () => {
+    runJourney({ installDir: INSTALL, scratch }, J28);
   });
 });
