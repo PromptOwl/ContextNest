@@ -6,6 +6,6 @@
   "description": "Claude Code plugin for Context Nest — notes Claude checks and keeps current through the ctx CLI",
   "license": "AGPL-3.0",
   "dependencies": {
-    "@promptowl/contextnest-cli": "3.4.0"
+    "@promptowl/contextnest-cli": "3.7.1"
   }
 }
