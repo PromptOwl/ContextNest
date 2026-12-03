@@ -8,6 +8,7 @@ import { VersionManager } from "../versioning.js";
 import { generateContextYaml } from "../index-generator.js";
 import { generateIndexMd } from "../index-md-generator.js";
 import { sealWrites } from "../publish.js";
+import { withVaultLock } from "../vault-lock.js";
 import { createEngineApi, type OperationContext } from "../api/index.js";
 
 /** Timestamps differ between any two runs; nothing else may. */
@@ -97,6 +98,28 @@ describe("deferred seal", () => {
 
     expect(await sealWrites(storage, { changed: ["nodes/a/draft"], published: [], triggeredBy: "batch" })).toBeNull();
     expect(await storage.readLatestCheckpointNumber()).toBe(before);
+    await expectMatchesCrawl();
+  });
+
+  it("a host holding the vault lock runs a batch of updates in parallel inside it", async () => {
+    const ids = Array.from({ length: 10 }, (_, i) => `nodes/a/doc-${i}`);
+    for (const id of ids) {
+      await api.run("context_create", { id, title: id, content: "v1", publish: true }, { ...deferred, deferSeal: false });
+    }
+    const before = await storage.readLatestCheckpointNumber();
+
+    // Without vaultLockHeld each update would wait for the lock held here (60s timeout).
+    const held = { ...deferred, vaultLockHeld: true };
+    await withVaultLock(root, () =>
+      Promise.all(ids.map((id) => api.run("context_update", { id, content: "v2", tags: ["#batch"] }, held))),
+    );
+
+    await sealWrites(storage, { changed: ids, published: ids, triggeredBy: "batch" });
+    expect(await storage.readLatestCheckpointNumber()).toBe(before + 1);
+    for (const id of ids) {
+      expect((await storage.readDocument(id)).frontmatter.version).toBe(2);
+      expect((await storage.readHistory(id))!.versions.map((v) => v.version)).toEqual([1, 2]);
+    }
     await expectMatchesCrawl();
   });
 });

@@ -649,7 +649,7 @@ const embed: OperationExecutor = async (ctx, input: any) => {
     // Under the vault lock, and only rows that still match a published
     // document: a forget/delete/edit that ran while we embedded wins.
     save: () =>
-      withVaultLock(ctx.storage.root, async () => {
+      vaultLock(ctx, async () => {
         store.retainCurrent(await ctx.storage.discoverDocuments(), e.max_chars);
         await store.save();
       }),
@@ -1924,7 +1924,7 @@ const importPdf: OperationExecutor = async (ctx, input: any) => {
   // Extract BEFORE anything is written: a file that is not a PDF, or one pdf.js
   // cannot read, fails here with nothing on disk.
   const extraction = await extractPdf(bytes);
-  return withVaultLock(ctx.storage.root, () => importPdfLocked(ctx, input, bytes, extraction));
+  return vaultLock(ctx, () => importPdfLocked(ctx, input, bytes, extraction));
 };
 
 async function importPdfLocked(
@@ -2245,7 +2245,12 @@ const structureExec: OperationExecutor = async (ctx, input: any) => {
 const locked =
   (executor: OperationExecutor): OperationExecutor =>
   (ctx, input) =>
-    withVaultLock(ctx.storage.root, () => Promise.resolve(executor(ctx, input)));
+    vaultLock(ctx, () => Promise.resolve(executor(ctx, input)));
+
+/** The vault lock, unless the host already holds it (`ctx.vaultLockHeld`). */
+function vaultLock<T>(ctx: OperationContext, fn: () => Promise<T>): Promise<T> {
+  return ctx.vaultLockHeld ? fn() : withVaultLock(ctx.storage.root, fn);
+}
 
 /** name → executor for the built-in `core` namespace. */
 export const CORE_EXECUTORS: Readonly<Record<string, OperationExecutor>> = Object.freeze({
