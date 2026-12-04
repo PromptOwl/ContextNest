@@ -25,6 +25,8 @@ pnpm plugins:check    # CI guard — fails if a vendored copy drifts from shared
 
 Edit `plugins/shared/prompts/`, never the `BEGIN SHARED` regions in `plugins/claude-code/`.
 
+**Two Claude Code editions, one source.** `pnpm plugins:editions` builds `dist/plugin-editions/directory/` (hookless, the tree above as it is) and `dist/plugin-editions/full/` (adds the hooks, `core/` from `shared/core/`, the settings and `/contextnest:config` from `editions/claude-code-full/`). `pnpm plugins:editions:check` validates both without writing.
+
 The sync also fills the skill bodies in `shared/skills/*` from `shared/prompts/*`, because the Claude Code agents use the same prompts. Hook messages name the Claude Code agents; `shared/rules/contextnest.md` maps each one to the matching skill.
 
 ## Integration surface per agent

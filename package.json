@@ -13,6 +13,8 @@
     "clean": "pnpm -r clean",
     "plugins:sync": "node scripts/sync-plugins.mjs",
     "plugins:check": "node scripts/sync-plugins.mjs --check",
+    "plugins:editions": "node scripts/plugin-editions.mjs",
+    "plugins:editions:check": "node scripts/plugin-editions.mjs --check",
     "deps:graph": "node scripts/dep-graph.mjs",
     "deps:check": "node scripts/dep-graph.mjs --check",
     "bench:write": "pnpm --filter @promptowl/contextnest-engine build && node scripts/bench-write.mjs",
