@@ -1855,9 +1855,6 @@ describe("makeExec", () => {
     expect(bundledCliPin(pathToFileURL(join(dir, "missing.json")))).toBeNull();
   });
 
-  it("the Claude Code plugin pins the CLI exactly (Claude Code installs it with the plugin)", () => {
-    expect(bundledCliPin(new URL("../claude-code/package.json", import.meta.url))).toMatch(/^\d+\.\d+\.\d+$/);
-  });
 });
 
 

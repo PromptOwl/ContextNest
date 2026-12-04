@@ -1,8 +1,6 @@
 ---
 name: check-notes
 description: Check the user's Context Nest notes BEFORE answering whenever a question may depend on their own context: their project, team, company, clients, people, decisions, conventions, past work or earlier sessions. Triggers include "our", "we decided", "last time", "what's the status of", "how do we", a client, teammate or project name, or "check my notes". Also use it before proposing a change that could conflict with a recorded decision. Skip it for general knowledge questions that don't depend on the user's own context.
-requirements:
-  - Bash
 ---
 
 Look in the user's Context Nest notes before you answer, and answer from what you find. Use the Bash tool to run `ctx`.

@@ -1,7 +1,6 @@
 ---
 description: Set up Context Nest in one question — notes on this computer, online at nest.promptowl.ai (or your company's server), or both. Safe to re-run; it never replaces an existing setup.
 argument-hint: "[local|online|both] [server-url]"
-allowed-tools: Bash(ctx --version), Bash(ctx vault list:*), Bash(ctx vault which:*), Bash(ctx login --list:*), Bash(ctx init:*), Bash(ctx login:*), Bash(ctx vault add:*), Bash(ctx vault default:*), Bash(ctx list:*), Bash(ctx structure:*), Bash(mkdir -p:*)
 ---
 
 # Context Nest setup
@@ -18,7 +17,7 @@ Take the user from "plugin installed" to "Claude has a notes folder it uses". Th
 
 Check quietly:
 
-1. `ctx --version`. If it fails, the bundled CLI is missing too, for example because the plugin's automatic install failed. Offer `npm i -g @promptowl/contextnest-cli` (Node ≥ 20, no admin rights). If the user says no or it fails, go to **Step 3d**.
+1. `ctx --version`. If it fails, `ctx` is not installed. Offer `npm i -g @promptowl/contextnest-cli` (Node ≥ 20, no admin rights). If the user says no or it fails, go to **Step 3d**.
 2. `ctx vault list --json` and `ctx login --list --json`.
 3. Whether Context Nest MCP tools (e.g. `nest_index`, `context_search`) are already available to you in this session.
 
@@ -96,4 +95,4 @@ Then close in at most three lines:
 2. What Claude now does: checks the notes when a question needs them, and saves when you say "remember…" or correct it.
 3. How to look deeper: `/contextnest:recall <topic>`.
 
-If `command -v ctx` points inside the plugin's own folder, the user has no `ctx` of their own. Offer once: "Want `ctx` in your own terminal too? `npm i -g @promptowl/contextnest-cli`". Never write a test note unasked.
+Never write a test note unasked.

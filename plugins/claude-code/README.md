@@ -48,13 +48,11 @@ Nothing leaves your computer unless you choose to put your notes online.
 
 Node ≥ 20. On a machine without Node, use the nest's MCP server on its own.
 
-The Context Nest CLI comes with the plugin: Claude Code installs it along with the plugin, and Claude can run `ctx` straight away. If you also want `ctx` in your own terminal, install it globally:
+The plugin uses the Context Nest CLI, which you install once (`/contextnest:setup` offers to do it):
 
 ```bash
 npm i -g @promptowl/contextnest-cli
 ```
-
-Your own install takes precedence over the bundled copy.
 
 ## One server, many nests
 
@@ -88,9 +86,9 @@ The ladders are domain-free: the capture agent calibrates what counts as durable
 
 ## What this plugin runs and sends
 
-**What runs.** This plugin has no hooks, so nothing runs on its own. When Claude uses a skill, command or agent, it runs the `ctx` CLI through its Bash tool with your usual permissions: your own install first, then the copy installed with the plugin, then `npx` at the exact version this plugin pins.
+**What runs.** This plugin has no hooks, so nothing runs on its own. When Claude uses a skill, command or agent, it runs the `ctx` CLI through its Bash tool with your usual permissions: your own install (`npm i -g @promptowl/contextnest-cli`, Node 20 or later). The plugin ships no programs and installs nothing; `/contextnest:setup` offers the install command, and Claude asks before running it.
 
-**What it downloads.** When you install or update the plugin, Claude Code installs the CLI and its dependencies from `registry.npmjs.org`, at the versions in `package-lock.json`. The `npx` fallback fetches the same CLI version from there.
+**What it downloads.** Nothing on its own. If you install the CLI, npm fetches it from `registry.npmjs.org`.
 
 **What stays on your computer.** With local vaults, your notes stay on your computer. Notes Claude reads are added to your Claude Code conversation, like anything else you show Claude.
 
@@ -112,7 +110,6 @@ The ladders are domain-free: the capture agent calibrates what counts as durable
 | Agent | `contextnest-curator` | Fixes its assigned scope (nest, or node slice) exhaustively; fanned out in parallel |
 | Command | `/contextnest:capture` | Capture on purpose |
 | Command | `/contextnest:setup` | One-question setup: notes on this computer, online, or both |
-| Executable | `bin/ctx` | The bundled CLI, on Claude's `PATH` while the plugin is enabled |
 
 ## Local development
 
