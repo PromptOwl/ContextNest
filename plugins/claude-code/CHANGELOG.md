@@ -4,7 +4,7 @@
 
 Passes the Claude plugin directory scan for an organization that is not Verified.
 
-- **No bundled CLI.** The `bin/` launchers, `package.json` and the lockfile are gone, so installing the plugin installs nothing. Install the CLI once with `npm i -g @promptowl/contextnest-cli`; `/contextnest:setup` offers it and Claude asks before running it. Without Node, setup falls back to the nest's MCP server.
+- **No bundled CLI.** The `bin/` launchers, `package.json` and the lockfile are gone, so installing the plugin installs nothing. Install the CLI once with `npm i -g @promptowl/contextnest-cli`; `/contextnest:setup` offers it and Claude asks before running it. Setup no longer offers to add an MCP server (the directory refuses text that adds a server the plugin does not declare); without Node, setup says the notes need `ctx` and stops.
 - **No pre-approved commands.** `/contextnest:setup` no longer pre-approves `ctx` commands, so Claude Code asks as usual.
 - **Plain frontmatter and manifest.** Skills drop `requirements`, agents drop `background`, and `plugin.json` drops `$schema` and `displayName`. The capture and curator agents now run in the foreground.
 
