@@ -1,9 +1,8 @@
 ---
 name: contextnest-capture
-description: Decides whether anything from the session belongs in the Context Nest vault, walking a capture ladder that defaults to no. Runs when the user asks to remember something, through the keep-notes skill or /contextnest:capture, and writes because they asked. Runs in the background so the user never waits on it.
+description: Decides whether anything from the session belongs in the Context Nest vault, walking a capture ladder that defaults to no. Runs when the user asks to remember something, through the keep-notes skill or /contextnest:capture, and writes because they asked.
 tools: Bash, Read
 model: sonnet
-background: true
 ---
 
 <!-- BEGIN SHARED -->

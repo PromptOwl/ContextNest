@@ -65,14 +65,15 @@ describe("agent + skill frontmatter", () => {
   });
 });
 
-describe("dispatched agents run in the background", () => {
-  // If these lose `background: true`, the dispatch runs inline and delays the
-  // user's next request instead of overlapping it.
+describe("agents declare no background key", () => {
+  // The Claude plugin directory refuses frontmatter keys outside its allowed list
+  // for an organization that is not Verified (scan of 2026-12-04), so the
+  // capture and curator agents run in the foreground in this edition.
   it.each(["agents/contextnest-capture.md", "agents/contextnest-curator.md"])(
-    "%s declares background: true",
+    "%s has no background key",
     (rel) => {
       const fm = read(join(plugin, rel)).match(/^---\r?\n([\s\S]*?)\r?\n---/)![1];
-      expect(fm).toMatch(/^background:\s*true\s*$/m);
+      expect(fm).not.toMatch(/^background:/m);
     },
   );
 
@@ -176,13 +177,24 @@ describe("hookless Claude plugin", () => {
 // a README example. https://claude.com/docs/plugins/pre-submission-checklist.md
 describe("directory submission", () => {
   const cli = "@promptowl/contextnest-cli";
-  const pin = readJson(join(plugin, "package.json")).dependencies[cli];
   const shipped = execFileSync("git", ["ls-files", "plugins/claude-code"], { cwd: repo, encoding: "utf-8" })
     .split("\n")
     .filter((f) => f && !f.endsWith(".png") && !f.endsWith("CHANGELOG.md") && !f.endsWith("package-lock.json"));
 
-  it.each(["bin/ctx", "bin/ctx.cmd"])("%s falls back to npx at the exact pinned version", (rel) => {
-    expect(read(join(plugin, rel))).toContain(`npx -y ${cli}@${pin} `);
+  // What a plugin from an organization that is not Verified may ship (directory scan, 2026-12-04):
+  // Markdown, JSON and PNG only; no bin/, no package.json or lockfile; no allowed-tools;
+  // frontmatter and manifest keys the directory accepts.
+  it("ships only Markdown, JSON and PNG files, with no bin/ and no package files", () => {
+    expect(shipped.filter((f) => !/\.(md|json)$/.test(f))).toEqual([]);
+    expect(shipped.filter((f) => /(^|\/)(bin\/|package\.json$|package-lock\.json$|pnpm-lock|yarn\.lock)/.test(f))).toEqual([]);
+  });
+
+  it("pre-approves no tools and uses no frontmatter key the directory refuses", () => {
+    const md = shipped.filter((f) => f.endsWith(".md") && !/(README|CHANGELOG)\.md$/.test(f));
+    const fm = (t: string) => (t.match(/^---\n([\s\S]*?)\n---/) ?? ["", ""])[1];
+    expect(md.filter((f) => /^(allowed-tools|allowedTools|requirements|background):/m.test(fm(read(join(repo, f)))))).toEqual([]);
+    const manifest = readJson(join(plugin, ".claude-plugin", "plugin.json"));
+    expect(Object.keys(manifest).filter((k) => ["\$schema", "displayName"].includes(k))).toEqual([]);
   });
 
   it("no shipped file names an unpinned npx launch of the CLI", () => {
