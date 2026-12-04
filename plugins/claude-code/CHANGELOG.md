@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.2
+
+Passes the Claude plugin directory scan for an organization that is not Verified.
+
+- **No bundled CLI.** The `bin/` launchers, `package.json` and the lockfile are gone, so installing the plugin installs nothing. Install the CLI once with `npm i -g @promptowl/contextnest-cli`; `/contextnest:setup` offers it and Claude asks before running it. Without Node, setup falls back to the nest's MCP server.
+- **No pre-approved commands.** `/contextnest:setup` no longer pre-approves `ctx` commands, so Claude Code asks as usual.
+- **Plain frontmatter and manifest.** Skills drop `requirements`, agents drop `background`, and `plugin.json` drops `$schema` and `displayName`. The capture and curator agents now run in the foreground.
+
 ## 0.9.1
 
 The hookless plugin is now the only Claude Code plugin. Our own marketplace serves it too, so installs from `promptowl/contextnest` move from 0.8.x to this edition, and the hooked plugin is retired. Codex, Gemini/Antigravity and OpenCode keep their hooks.

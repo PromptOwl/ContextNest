@@ -1,8 +1,6 @@
 ---
 name: keep-notes
 description: Keep the user's Context Nest notes current when they ask you to remember or save something, or when they correct a fact their notes may hold. Don't use it for ordinary conversation, and never save anything they didn't ask for.
-requirements:
-  - Bash
 ---
 
 The user wants something kept, or has corrected something. Hand it to the right agent and carry on with what they asked next.
