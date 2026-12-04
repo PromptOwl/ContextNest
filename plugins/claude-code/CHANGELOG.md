@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0
+
+The directory edition runs on Context Nest's hosted MCP server instead of the `ctx` CLI.
+
+- **One declared server.** `.mcp.json` declares `contextnest` at `https://nest.promptowl.ai/mcp`, signed in with OAuth (`/mcp` → **plugin:contextnest:contextnest** → **Authenticate**). The Claude plugin directory refused 0.9.2 because setup told Claude to add a server the plugin did not declare; now the server is declared.
+- **Skills, agents and commands use the server's tools** (`nest_index`, `context_search`, `context_get`, `context_query`, `context_list`, `context_versions`, `context_create`, `context_update`), listed in the README. Nothing installs or runs on its own.
+- **The CLI is suggested, not required.** The README and `/contextnest:setup` point to the Context Nest CLI for notes on this computer and faster searches.
+- **Its own prompts.** The Claude plugin no longer vendors the CLI-based prompts from `plugins/shared`; Codex, Gemini/Antigravity and OpenCode keep them.
+
 ## 0.9.2
 
 Passes the Claude plugin directory scan for an organization that is not Verified.
