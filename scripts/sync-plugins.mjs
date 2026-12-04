@@ -45,17 +45,9 @@ const SKILLS = {
 const BEGIN = "<!-- BEGIN SHARED -->";
 const END = "<!-- END SHARED -->";
 
-/** What the sync writes: the Claude Code copy, and the skills in the shared root. */
+/** What the sync writes: the skills in the shared root. The Claude Code plugin is
+ *  MCP-based since 0.10.0 (directory edition) and keeps its own prompts. */
 const TARGETS = [
-  {
-    plugin: "claude-code",
-    prompts: [
-      { file: "agents/contextnest-retriever.md", prompt: "retriever" },
-      { file: "agents/contextnest-capture.md", prompt: "capture" },
-      { file: "agents/contextnest-curator.md", prompt: "curate" },
-      { file: "skills/recall/SKILL.md", prompt: "recall" },
-    ],
-  },
   {
     // Every other agent reads this directory in place. Do not add a target per agent.
     plugin: "shared",
