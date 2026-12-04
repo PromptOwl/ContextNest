@@ -52,6 +52,21 @@ function readTree(dir) {
 }
 
 const parseJson = (bytes) => JSON.parse(bytes.toString("utf-8"));
+const lf = (bytes) => bytes.toString("utf-8").replace(/\r\n/g, "\n");
+
+/**
+ * The plugin file a hook command runs: `${CLAUDE_PLUGIN_ROOT}/<path>`. Inside
+ * double quotes the path may hold spaces; unquoted it ends at a space.
+ */
+export function hookScript(command) {
+  const m = String(command ?? "").match(/("?)\$\{CLAUDE_PLUGIN_ROOT\}\/([^"]*)/);
+  if (!m) return undefined;
+  const path = m[1] ? m[2] : m[2].split(/\s/)[0];
+  return path || undefined;
+}
+
+/** Relative specifiers a script loads: `from "./x"`, `import "./x"`, `import("./x")`. */
+const IMPORTS = /(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g;
 
 /** Build both editions in memory. Returns `{ directory, full }`, each a Map of path → bytes. */
 export function buildEditions(root) {
@@ -64,6 +79,16 @@ export function buildEditions(root) {
   for (const [rel, bytes] of source) if (!removed(rel)) full.set(rel, bytes);
   for (const [rel, bytes] of readTree(join(root, ...SHARED_CORE))) full.set(`core/${rel}`, bytes);
   for (const [rel, bytes] of overlay) if (!OVERLAY_ONLY.has(rel)) full.set(rel, bytes);
+
+  // Text rules, so the full edition does not describe the hookless one. A rule
+  // whose `from` text is gone fails the build instead of drifting silently.
+  for (const { file, from, to } of edition.replace ?? []) {
+    const current = full.has(file) ? lf(full.get(file)) : null;
+    if (current === null || !current.includes(from)) {
+      throw new Error(`plugin editions: replace rule for ${file} no longer matches: ${from.slice(0, 80)}`);
+    }
+    full.set(file, Buffer.from(current.replace(from, to)));
+  }
 
   const manifest = parseJson(source.get(MANIFEST));
   if (edition.description) manifest.description = edition.description;
@@ -95,9 +120,9 @@ export function checkEdition(name, files) {
     const isDoc = /^(agents|commands)\/[^/]+\.md$/.test(rel) || /^skills\/[^/]+\/SKILL\.md$/.test(rel);
     if (!isDoc) continue;
     const fm = frontmatter(bytes.toString("utf-8"));
-    if (!fm || !/\bdescription:\s*\S/.test(fm)) errors.push(`${name}: ${rel} has no frontmatter description`);
+    if (!fm || !/^description:[ \t]*\S/m.test(fm)) errors.push(`${name}: ${rel} has no frontmatter description`);
     if (rel.startsWith("skills/") || rel.startsWith("agents/")) {
-      if (!fm || !/\bname:\s*\S/.test(fm)) errors.push(`${name}: ${rel} has no frontmatter name`);
+      if (!fm || !/^name:[ \t]*\S/m.test(fm)) errors.push(`${name}: ${rel} has no frontmatter name`);
     }
   }
 
@@ -121,7 +146,7 @@ export function checkEdition(name, files) {
     for (const entries of Object.values(hooks ?? {})) {
       for (const entry of entries ?? []) {
         for (const hook of entry.hooks ?? []) {
-          const script = String(hook.command ?? "").match(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^"\s]+)/)?.[1];
+          const script = hookScript(hook.command);
           if (!script) errors.push(`${name}: hook command does not run a plugin file: ${hook.command}`);
           else if (!has(script)) errors.push(`${name}: hook runs ${script}, which is not shipped`);
         }
@@ -130,10 +155,18 @@ export function checkEdition(name, files) {
     // Every relative import in a shipped script resolves inside the output.
     for (const [rel, bytes] of files) {
       if (!rel.endsWith(".js")) continue;
-      for (const [, spec] of bytes.toString("utf-8").matchAll(/from\s+["'](\.[^"']+)["']/g)) {
+      for (const [, spec] of bytes.toString("utf-8").matchAll(IMPORTS)) {
         const target = posix.normalize(posix.join(posix.dirname(rel), spec));
         if (!has(target)) errors.push(`${name}: ${rel} imports ${spec}, which is not shipped`);
       }
+    }
+  }
+
+  // A file must not point at a skill this edition does not ship.
+  for (const [rel, bytes] of files) {
+    if (!/\.(md|json)$/.test(rel) || rel === "CHANGELOG.md") continue;
+    for (const [, skill] of bytes.toString("utf-8").matchAll(/\b(check-notes|keep-notes)\b/g)) {
+      if (!has(`skills/${skill}/SKILL.md`)) errors.push(`${name}: ${rel} names the ${skill} skill, which is not shipped`);
     }
   }
 
@@ -148,6 +181,10 @@ if (isMain()) {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const args = process.argv.slice(2);
   const outIdx = args.indexOf("--out");
+  if (outIdx >= 0 && (!args[outIdx + 1] || args[outIdx + 1].startsWith("--"))) {
+    console.error("usage: node scripts/plugin-editions.mjs [--out <dir>] [--check]");
+    process.exit(1);
+  }
   const out = outIdx >= 0 ? resolve(args[outIdx + 1]) : join(root, "dist", "plugin-editions");
   const built = buildEditions(root);
   const errors = EDITIONS.flatMap((name) => checkEdition(name, built[name]));

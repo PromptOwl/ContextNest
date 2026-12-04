@@ -1,6 +1,41 @@
 {
-  "$comment": "The full (hooked) Claude Code edition = plugins/claude-code + core/ from plugins/shared/core + the files beside this one, minus `remove`. scripts/plugin-editions.mjs builds it. `description` and `userConfig` are merged over plugins/claude-code/.claude-plugin/plugin.json.",
-  "remove": ["skills/check-notes", "skills/keep-notes"],
+  "$comment": "The full (hooked) Claude Code edition = plugins/claude-code + core/ from plugins/shared/core + the files beside this one, minus `remove`, with each `replace` rule applied (the build fails when a rule's `from` text is not found, so the rules cannot drift silently). scripts/plugin-editions.mjs builds it. `description` and `userConfig` are merged over plugins/claude-code/.claude-plugin/plugin.json.",
+  "remove": [
+    "skills/check-notes",
+    "skills/keep-notes"
+  ],
+  "replace": [
+    {
+      "file": "agents/contextnest-capture.md",
+      "from": "Runs when the user asks to remember something, through the keep-notes skill or /contextnest:capture, and writes because they asked.",
+      "to": "Queued by the Stop hook when the user asks to remember something, or run through /contextnest:capture. Unless capture_mode is auto it proposes in one line and waits for the user, except when the user asked."
+    },
+    {
+      "file": "agents/contextnest-retriever.md",
+      "from": "Use it only when asked to dig into the notes for a topic, or when the check-notes skill needs more than a quick search.",
+      "to": "Use it when asked to dig into the notes for a topic, when the injected notes are not enough, or when retrieval_mode is \"agent\"."
+    },
+    {
+      "file": "agents/contextnest-retriever.md",
+      "from": "Don't use it to decide whether to check notes (the check-notes skill does that) or to save or correct notes",
+      "to": "Don't use it to save or correct notes"
+    },
+    {
+      "file": "README.md",
+      "from": "- **Checks your notes:** when a question depends on your own project, team or past decisions, the `check-notes` skill has Claude search your notes and cite what it used. You can also just say \"check my notes\".",
+      "to": "- **Checks your notes on each prompt:** a `UserPromptSubmit` hook puts the relevant notes into each prompt. The `retrieval_mode` setting sets the effort (`off`, `search`, `query`, `agent`). A `SessionStart` hook lists your vaults."
+    },
+    {
+      "file": "README.md",
+      "from": "- **Keeps them current:** say \"remember…\" or correct something, and the `keep-notes` skill hands it to a background agent. Nothing is saved unless you ask.",
+      "to": "- **Keeps them current:** say \"remember…\" or correct something, and a `Stop` hook queues a background agent for your next message. The `capture_mode` setting decides when it runs. After a `ctx update`, a `PostToolUse` hook lists the notes that still carry the old value. Change settings with `/contextnest:config`."
+    },
+    {
+      "file": "README.md",
+      "from": "| Skill | `check-notes` | Claude checks your notes when a question needs them |\n| Skill | `keep-notes` | Saves what you ask to remember and routes corrections |\n",
+      "to": "| Hooks | `SessionStart`, `UserPromptSubmit`, `Stop`, `PostToolUse` | Vault overview, retrieval, capture queue, sweep-check |\n| Command | `/contextnest:config` | View or change the settings |\n"
+    }
+  ],
   "description": "A shared, governed brain for Claude Code. Claude checks your team's versioned notes on each prompt and updates them when you correct something.",
   "userConfig": {
     "retrieval_mode": {

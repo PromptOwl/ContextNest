@@ -10,10 +10,11 @@
  * files written: the build is checked in memory.
  */
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync, statSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildEditions, checkEdition, EDITIONS } from "../../scripts/plugin-editions.mjs";
+import { buildEditions, checkEdition, hookScript, EDITIONS } from "../../scripts/plugin-editions.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = join(here, "..", "..");
@@ -56,9 +57,12 @@ describe("plugin editions", () => {
   it("EX-4: a fix to the recall skill reaches both outputs", () => {
     const recall = "skills/recall/SKILL.md";
     expect(built.full.get(recall)!.equals(built.directory.get(recall)!)).toBe(true);
-    // Every agent, command and skill the two share is the same file.
+    // Every file the two share is the same file, except the manifest and the
+    // files the full edition's text rules change.
+    const edition = JSON.parse(readFileSync(join(repo, "plugins", "editions", "claude-code-full", "edition.json"), "utf-8"));
+    const changed = new Set([".claude-plugin/plugin.json", ...edition.replace.map((r: any) => r.file)]);
     for (const [rel, bytes] of built.full) {
-      if (!built.directory.has(rel) || rel === ".claude-plugin/plugin.json") continue;
+      if (!built.directory.has(rel) || changed.has(rel)) continue;
       expect(bytes.equals(built.directory.get(rel)!), rel).toBe(true);
     }
   });
@@ -90,7 +94,7 @@ describe("plugin editions", () => {
     for (const entries of Object.values<any>(hooks)) {
       for (const entry of entries) {
         for (const hook of entry.hooks) {
-          const script = hook.command.match(/\$\{CLAUDE_PLUGIN_ROOT\}\/([^"]+)/)?.[1];
+          const script = hookScript(hook.command);
           expect(script, hook.command).toBeTruthy();
           expect(built.full.has(script!), script).toBe(true);
         }
@@ -121,6 +125,22 @@ describe("plugin editions", () => {
     expect(manifest.mcpServers).toBeUndefined();
   });
 
+  it("EX-6: the full output does not name the skills it drops", () => {
+    for (const rel of ["README.md", "agents/contextnest-capture.md", "agents/contextnest-retriever.md"]) {
+      expect(text(built.full, rel), rel).not.toMatch(/check-notes|keep-notes/);
+    }
+    const planted = new Map(built.full);
+    planted.set("README.md", Buffer.from("Use the keep-notes skill."));
+    expect(checkEdition("full", planted).join("\n")).toMatch(/README\.md names the keep-notes skill/);
+  });
+
+  it("hookScript reads quoted paths with spaces and unquoted paths", () => {
+    expect(hookScript('node "${CLAUDE_PLUGIN_ROOT}/core/retrieve.js"')).toBe("core/retrieve.js");
+    expect(hookScript('node "${CLAUDE_PLUGIN_ROOT}/my dir/x.js" --flag')).toBe("my dir/x.js");
+    expect(hookScript("node ${CLAUDE_PLUGIN_ROOT}/core/x.js --flag")).toBe("core/x.js");
+    expect(hookScript("node ./x.js")).toBeUndefined();
+  });
+
   it("the check rejects an output that is not a valid plugin", () => {
     const broken = new Map(built.full);
     broken.set(".claude-plugin/plugin.json", Buffer.from("{ not json"));
@@ -133,5 +153,42 @@ describe("plugin editions", () => {
     const noFrontmatter = new Map(built.directory);
     noFrontmatter.set("skills/recall/SKILL.md", Buffer.from("no frontmatter"));
     expect(checkEdition("directory", noFrontmatter).join("\n")).toMatch(/skills\/recall\/SKILL\.md/);
+  });
+});
+
+// The command-line path: it writes what the in-memory build holds. The output
+// goes under the repo's git-ignored dist/, never the OS temp folder.
+describe("plugin editions CLI", () => {
+  const script = join(repo, "scripts", "plugin-editions.mjs");
+  const out = join(repo, "dist", `editions-test-${process.pid}`);
+
+  it("EX-1: --out writes both editions, equal to the in-memory build", () => {
+    try {
+      execFileSync(process.execPath, [script, "--out", out], { encoding: "utf-8" });
+      const built: Record<string, Map<string, Buffer>> = buildEditions(repo);
+      for (const name of EDITIONS) {
+        for (const [rel, bytes] of built[name]) {
+          expect(readFileSync(join(out, name, rel)).equals(bytes), `${name}/${rel}`).toBe(true);
+        }
+      }
+      if (process.platform !== "win32") {
+        for (const name of EDITIONS) expect(statSync(join(out, name, "bin", "ctx")).mode & 0o111).not.toBe(0);
+      }
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  it("--check validates and writes nothing", () => {
+    const r = spawnSync(process.execPath, [script, "--check", "--out", out], { encoding: "utf-8" });
+    expect(r.status).toBe(0);
+    expect(r.stdout).toMatch(/plugin editions OK/);
+    expect(() => statSync(out)).toThrow();
+  });
+
+  it("--out with no directory prints usage and exits 1", () => {
+    const r = spawnSync(process.execPath, [script, "--out"], { encoding: "utf-8" });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/usage:/);
   });
 });
