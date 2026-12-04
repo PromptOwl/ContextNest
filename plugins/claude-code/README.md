@@ -46,7 +46,7 @@ Nothing leaves your computer unless you choose to put your notes online.
 
 ## Requirements
 
-Node ≥ 20. On a machine without Node, use the nest's MCP server on its own.
+Node ≥ 20, for the `ctx` CLI.
 
 The plugin uses the Context Nest CLI, which you install once (`/contextnest:setup` offers to do it):
 

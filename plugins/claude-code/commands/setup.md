@@ -17,11 +17,10 @@ Take the user from "plugin installed" to "Claude has a notes folder it uses". Th
 
 Check quietly:
 
-1. `ctx --version`. If it fails, `ctx` is not installed. Offer `npm i -g @promptowl/contextnest-cli` (Node ≥ 20, no admin rights). If the user says no or it fails, go to **Step 3d**.
+1. `ctx --version`. If it fails, `ctx` is not installed. Offer `npm i -g @promptowl/contextnest-cli` (Node ≥ 20, no admin rights). If the user says no or it fails, say the notes need `ctx` and Node 20 or later, then go to **Not now**.
 2. `ctx vault list --json` and `ctx login --list --json`.
-3. Whether Context Nest MCP tools (e.g. `nest_index`, `context_search`) are already available to you in this session.
 
-**Already set up** means at least one registered vault, or the MCP tools are present. If so, and `$ARGUMENTS` names no path, say "Claude is already using your notes (`<where>`)." Name the folder, or the hostname for online notes. Then ask with `AskUserQuestion`:
+**Already set up** means at least one registered vault. If so, and `$ARGUMENTS` names no path, say "Claude is already using your notes (`<where>`)." Name the folder, or the hostname for online notes. Then ask with `AskUserQuestion`:
 
 - **Done**
 - **Add my team's notes** (or **Add notes on this computer** when only online notes exist) → the matching path in Step 3
@@ -70,15 +69,6 @@ These are the same folder, name and template as the CLI's own setup (`ctx` in a 
 ## Step 3c — both
 
 Step 3a first; its notes become the default. Then Step 3b without `--set-default`.
-
-## Step 3d — no CLI at all (fallback)
-
-Only when Step 1 found no working `ctx` and the user declined the npm install. Tell them it adds a `contextnest` entry to their MCP config. Then:
-
-1. Run `claude mcp add --transport http --scope user contextnest "<server>/mcp"`. If a server named `contextnest` exists, ask before using another name, and never remove the existing one.
-2. Tell the user to run `/mcp`, pick **contextnest**, choose **Authenticate**, and approve in the browser. If it doesn't show, restart Claude Code first.
-3. Wait for them to say it worked. If there is no **Authenticate** option, remove only the entry you added (`claude mcp remove contextnest --scope user`) and say a local setup needs Node.
-4. The skills need `ctx`, so say plainly that Claude reaches these notes only through the MCP tools.
 
 ## Not now
 

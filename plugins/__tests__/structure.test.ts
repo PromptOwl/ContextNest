@@ -189,6 +189,10 @@ describe("directory submission", () => {
     expect(shipped.filter((f) => /(^|\/)(bin\/|package\.json$|package-lock\.json$|pnpm-lock|yarn\.lock)/.test(f))).toEqual([]);
   });
 
+  it("tells nobody to add an MCP server the plugin does not declare", () => {
+    expect(shipped.filter((f) => /claude mcp add|\/mcp\b.*Authenticate|MCP server on its own/.test(read(join(repo, f))))).toEqual([]);
+  });
+
   it("pre-approves no tools and uses no frontmatter key the directory refuses", () => {
     const md = shipped.filter((f) => f.endsWith(".md") && !/(README|CHANGELOG)\.md$/.test(f));
     const fm = (t: string) => (t.match(/^---\n([\s\S]*?)\n---/) ?? ["", ""])[1];
