@@ -1,11 +1,12 @@
 {
   "name": "contextnest",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "A shared, governed brain for Claude Code. Claude checks your team's versioned notes at nest.promptowl.ai when a question needs them and updates them when you correct something.",
   "author": {
     "name": "PromptOwl"
   },
   "homepage": "https://promptowl.ai/contextnest",
+  "privacyPolicyUrl": "https://promptowl.ai/privacy-policy",
   "repository": "https://github.com/promptowl/contextnest",
   "license": "AGPL-3.0",
   "keywords": [
