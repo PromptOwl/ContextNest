@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.2
+
+- **`privacyPolicyUrl`** in `plugin.json` points to https://promptowl.ai/privacy-policy, as the Claude plugin directory asks.
+
 ## 0.10.1
 
 - **README no longer links to the CLI's README**, which documents a local MCP server. It gives the CLI's install command instead and says the plugin needs no server beyond the one it declares.
