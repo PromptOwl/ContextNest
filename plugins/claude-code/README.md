@@ -35,7 +35,13 @@ The skills and agents use these tools from that server:
 
 ## For a better experience: the Context Nest CLI
 
-The plugin works on its own. For notes kept on this computer, faster searches, and setup from a terminal, also install the Context Nest CLI (Node 20 or later). See the [CLI's install instructions](https://github.com/PromptOwl/ContextNest/tree/development/packages/cli#readme). When it is installed, Claude can search your local notes as well when you ask about them.
+The plugin works on its own. For notes kept on this computer, faster searches, and setup from a terminal, also install the Context Nest CLI (Node 20 or later):
+
+```text
+npm install -g @promptowl/contextnest-cli
+```
+
+The CLI is a command-line tool, not an MCP server, and this plugin needs no other server. When it is installed, Claude can search your local notes as well when you ask about them. There's more at [promptowl.ai/contextnest](https://promptowl.ai/contextnest).
 
 ## What runs on its own
 
