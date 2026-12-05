@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- **README no longer links to the CLI's README**, which documents a local MCP server. It gives the CLI's install command instead and says the plugin needs no server beyond the one it declares.
+
 ## 0.10.0
 
 The directory edition runs on Context Nest's hosted MCP server instead of the `ctx` CLI.
