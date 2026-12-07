@@ -466,7 +466,7 @@ ${bodyHtml}
 </div>
 </div>
 <div class="footer">
-  <a href="https://promptowl.ai">PromptOwl</a> &middot; Context Nest &middot; <a href="https://discord.gg/fxcSQ5gq">Discord</a>
+  <a href="https://promptowl.ai">PromptOwl</a> &middot; Context Nest &middot; <a href="https://discord.gg/NQgWBZnEVj">Discord</a>
 </div>
 </body>
 </html>`;

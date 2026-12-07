@@ -242,7 +242,7 @@ The engine is the library layer. Most users reach it through one of these:
 - [Specification](https://github.com/PromptOwl/context-nest-spec)
 - [Whitepaper](https://promptowl.ai/resources/contextnest-whitepaper/)
 - [PromptOwl](https://promptowl.ai)
-- [Discord](https://discord.gg/fxcSQ5gq)
+- [Discord](https://discord.gg/NQgWBZnEVj)
 
 ## License
 
