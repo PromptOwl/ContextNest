@@ -121,7 +121,7 @@ Every PR — human- or AI-authored — must have both of these, or the Claude re
 
 ## Releasing
 
-Changesets. `pnpm version-packages` (`changeset version` + lockfile refresh), then `pnpm release`. All three packages are AGPL-3.0 and versioned together. `CONTEXT_NEST_SPEC.md` is the one exception in the repo: Apache-2.0, per `LICENSE-SPEC`.
+Changesets. `pnpm version-packages` (`changeset version` + lockfile refresh), then `pnpm release`. All three packages are AGPL-3.0 and versioned together. Two parts of the repo are Apache-2.0 instead: `CONTEXT_NEST_SPEC.md`, per `LICENSE-SPEC`, and `integrations/omp/` (a Python OMP bridge that drives `ctx` as a separate process; outside the pnpm workspace and CI, tested with its own Docker scripts), per `integrations/omp/LICENSE`.
 
 **After a release that publishes the CLI, update the Claude Code plugin's pin.** `plugins/claude-code/package.json` pins `@promptowl/contextnest-cli` to an exact version, and Claude Code installs it with the plugin. Do these steps, then commit them together:
 

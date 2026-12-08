@@ -819,12 +819,13 @@ ctx verify                         # 8. Verify integrity
 
 ## License
 
-The repository is **AGPL-3.0** ([LICENSE](LICENSE)), except the specification, which is **Apache-2.0** ([LICENSE-SPEC](LICENSE-SPEC)):
+The repository is **AGPL-3.0** ([LICENSE](LICENSE)), except the specification, which is **Apache-2.0** ([LICENSE-SPEC](LICENSE-SPEC)), and the OMP bridge in `integrations/omp/`, which is **Apache-2.0** ([its LICENSE](integrations/omp/LICENSE)):
 
 - **CLI** ([@promptowl/contextnest-cli](https://www.npmjs.com/package/@promptowl/contextnest-cli)): **AGPL-3.0**
 - **Engine** ([@promptowl/contextnest-engine](https://www.npmjs.com/package/@promptowl/contextnest-engine)): **AGPL-3.0**
 - **MCP Server** ([@promptowl/contextnest-mcp-server](https://www.npmjs.com/package/@promptowl/contextnest-mcp-server)): **AGPL-3.0**
 - **Specification** ([CONTEXT_NEST_SPEC.md](CONTEXT_NEST_SPEC.md)): **Apache-2.0** — open standard, implementable without AGPL obligations
+- **OMP bridge** ([integrations/omp/](integrations/omp/)): **Apache-2.0** — drives the `ctx` CLI as a separate process; phase 1 of native OMP support
 
 AGPL-3.0 ensures all improvements stay open source. You are free to use, modify, and distribute Context Nest, but modifications to the source must be shared under the same license. Using this inside an organization that restricts or prohibits AGPL, or embedding it in a proprietary product? A commercial license from [PromptOwl](https://promptowl.ai) removes the AGPL obligations.
 
