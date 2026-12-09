@@ -120,7 +120,8 @@ async def main() -> int:
     }
     show("checks", checks)
     ok = all(checks.values())
-    print("RESULT:", "PASS" if ok else "FAIL", "(official mcp Python client <-> omp-ctx runtime stdio server, ctx 3.6.0, throwaway vault)")
+    ctx_version = subprocess.run(["ctx", "--version"], capture_output=True, text=True, check=True).stdout.strip()
+    print("RESULT:", "PASS" if ok else "FAIL", f"(official mcp Python client <-> omp-ctx runtime stdio server, ctx {ctx_version}, throwaway vault)")
     return 0 if ok else 1
 
 

@@ -5,21 +5,25 @@ Every call runs with `CONTEXTNEST_VAULT_PATH` pinned and cwd set to the vault, b
 outside a vault falls back to a registered default vault. A path that is not a vault is
 refused here, before `ctx` can do that.
 
-The one thing `ctx` has no command for is writing `metadata` or `derived_from`. See
-`patch_frontmatter`.
+The one thing `ctx` (3.6 and 3.7) has no command for is writing `metadata`, `derived_from` or
+`uid`. See `patch_frontmatter`, the only direct write, which is why encrypted vaults are refused.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+import time
+import uuid
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 import yaml
 
@@ -37,16 +41,28 @@ class RawNode:
     body: str
 
 
-def split_document(text: str) -> tuple[dict[str, Any], str]:
-    """Frontmatter and body of a node file, as `ctx read --raw` prints it."""
-    if not text.startswith("---\n"):
+# The opening fence, then everything up to a closing fence on a line of its own. LF or CRLF;
+# the closing fence may end the file.
+_FRONTMATTER = re.compile(r"---\r?\n(.*?)^---[ \t]*(?:\r?\n|\Z)", re.S | re.M)
+
+
+def split_document(text: str, *, required: bool = False) -> tuple[dict[str, Any], str]:
+    """Frontmatter and body of a node file, as `ctx read --raw` prints it.
+
+    Text without a frontmatter block is all body, unless `required`, when it is an error.
+    """
+    m = _FRONTMATTER.match(text)
+    if m is None:
+        if re.match(r"---\r?\n", text):
+            raise CtxError("node has an unterminated frontmatter block")
+        if required:
+            raise CtxError("node has no frontmatter block")
         return {}, text
-    end = text.find("\n---\n", 3)
-    if end == -1:
-        raise CtxError("node has an unterminated frontmatter block")
-    frontmatter = yaml.safe_load(text[4 : end + 1]) or {}
-    body = text[end + 5 :]
-    return frontmatter, body[1:] if body.startswith("\n") else body
+    frontmatter = yaml.safe_load(m.group(1)) or {}
+    if not isinstance(frontmatter, dict):
+        raise CtxError("node frontmatter is not a mapping")
+    body = text[m.end():]
+    return frontmatter, body[2:] if body.startswith("\r\n") else body.removeprefix("\n")
 
 
 class Ctx:
@@ -57,6 +73,9 @@ class Ctx:
         self.vault = Path(vault).resolve()
         if not (self.vault / ".context" / "config.yaml").is_file():
             raise CtxError(f"{self.vault} is not a Context Nest vault (no .context/config.yaml)")
+        if (self.vault / ".context" / "encryption.yaml").exists():
+            # patch_frontmatter reads and writes node files directly: it would see ciphertext.
+            raise CtxError(f"{self.vault} is an encrypted vault, which omp-ctx does not support yet")
         self.bin = ctx_bin or os.environ.get("CTX_BIN") or "ctx"
         if shutil.which(self.bin) is None:
             raise CtxError(f"`{self.bin}` not found. Install @promptowl/contextnest-cli.")
@@ -106,6 +125,9 @@ class Ctx:
     def held(self) -> set[str]:
         return {item["id"] for item in self._json("review", "list", "--json")}
 
+    def exists(self, node_id: str) -> bool:
+        return self._node_file(node_id).is_file()
+
     def file_time(self, node_id: str) -> str | None:
         path = self._node_file(node_id)
         if not path.is_file():
@@ -131,22 +153,67 @@ class Ctx:
     def publish(self, node_id: str, message: str) -> None:
         self.run("publish", node_id, "-m", message)
 
+    @contextmanager
+    def undo_add_on_error(self, node_id: str) -> Iterator[None]:
+        """Wrap the steps after `add`: if one fails, the half-made node is deleted, not left behind."""
+        try:
+            yield
+        except BaseException:
+            self.run("delete", node_id, "--yes", check=False)
+            raise
+
     def patch_frontmatter(self, node_id: str, updates: dict[str, Any]) -> None:
         """Write frontmatter keys `ctx` has no command for, straight into the node file.
 
         This is the only direct write in the package. `ctx update` keeps these keys but cannot
         set them, and the draft's preservation rule needs `metadata.omp`. The caller runs
         `ctx publish` afterwards, so the change lands in version history; `ctx` hashes bodies
-        only, so the checksum does not cover it. Not safe alongside another writer: the
-        file is replaced without taking `ctx`'s lock.
+        only, so the checksum does not cover it. The read-modify-write holds `ctx`'s own vault
+        write lock, so it never interleaves with a `ctx` write. Line endings are kept.
         """
         path = self._node_file(node_id)
-        frontmatter, body = split_document(path.read_text(encoding="utf-8"))
-        frontmatter.update(updates)
-        head = yaml.safe_dump(frontmatter, sort_keys=False, allow_unicode=True, width=1000)
-        tmp = path.with_name(f".{path.name}.tmp")
-        tmp.write_text(f"---\n{head}---\n\n{body}", encoding="utf-8")
-        tmp.replace(path)
+        if not path.is_file():
+            raise CtxError(f"{node_id} does not exist")
+        with self._vault_lock():
+            text = path.read_bytes().decode("utf-8")
+            frontmatter, body = split_document(text, required=True)
+            frontmatter.update(updates)
+            nl = "\r\n" if text.startswith("---\r\n") else "\n"
+            head = yaml.safe_dump(frontmatter, sort_keys=False, allow_unicode=True, width=1000).replace("\n", nl)
+            tmp = path.with_name(f".{path.name}.tmp")
+            tmp.write_bytes(f"---{nl}{head}---{nl}{nl}{body}".encode("utf-8"))
+            tmp.replace(path)
+
+    @contextmanager
+    def _vault_lock(self) -> Iterator[None]:
+        """`ctx`'s per-vault write lock (engine vault-lock.ts): an atomic mkdir of .versions/.lock,
+        with an owner token, stolen once it has not been touched for 30 s. Works on Windows too."""
+        lock = self.vault / ".versions" / ".lock"
+        lock.parent.mkdir(exist_ok=True)
+        token, deadline = str(uuid.uuid4()), time.monotonic() + 60
+        while True:
+            try:
+                lock.mkdir()
+                break
+            except FileExistsError:
+                try:
+                    if time.time() - lock.stat().st_mtime > 30:
+                        shutil.rmtree(lock, ignore_errors=True)
+                        continue
+                except FileNotFoundError:
+                    continue
+                if time.monotonic() > deadline:
+                    raise CtxError("the vault write lock is held by another writer; retry") from None
+                time.sleep(0.05)
+        (lock / "owner").write_text(token, encoding="utf-8")
+        try:
+            yield
+        finally:
+            try:
+                if (lock / "owner").read_text(encoding="utf-8") == token:
+                    shutil.rmtree(lock, ignore_errors=True)
+            except OSError:
+                pass
 
     def _node_file(self, node_id: str) -> Path:
         path = (self.vault / f"{node_id}.md").resolve()

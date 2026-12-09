@@ -2,8 +2,8 @@
 # OMP bridge for ContextNest (`integrations/omp/`)
 
 - **Phase 1 of po-1769.** This folder is a bridge: a Python adapter that drives the `ctx` CLI
-  as a separate process. It is not part of the TypeScript packages and is not built, linted
-  or tested by the repo's pnpm workspace or CI.
+  as a separate process. It is not part of the TypeScript packages or the pnpm workspace; its
+  own workflow (`.github/workflows/omp-bridge.yml`) runs the suites below on changes here.
 - **Native OMP support is planned and will replace it.** Phase 2 of po-1769 moves OMP export
   and import into `ctx` and the OMP runtime calls into the MCP server
   (`packages/mcp-server`). This folder's tests are the acceptance tests for that work.
@@ -52,7 +52,7 @@ scripts/run-live-test.sh     # official mcp client <-> omp-ctx-mcp, on a throwaw
 ```
 
 The image uses public base images pinned by digest (`python:3.12-slim-bookworm`,
-`node:22-bookworm-slim`), installs `ctx` from npm (`@promptowl/contextnest-cli` 3.6.0, from a
+`node:22-bookworm-slim`), installs `ctx` from npm (`@promptowl/contextnest-cli` 3.7.1, from a
 lockfile with integrity hashes, no install scripts) and the Python dependencies from a
 hash-pinned lock, wheels only. Containers run as the calling user (`--user $(id -u):$(id -g)`)
 with HOME under `out/`, which is gitignored.
@@ -148,7 +148,10 @@ Reports stay outside the memory object.
 - **The manifest is provisional.** The draft moved it to a separate proposal; `manifest.json`
   here is marked `"provisional": true`.
 - **Audit profile** is met only for revisions that name a human.
-- Tested with `ctx` 3.6.0 and the official `mcp` Python SDK 1.30.0.
+- **Encrypted vaults are refused.** `ctx` has no flag for `metadata`, `derived_from` or `uid`,
+  so the adapter writes those frontmatter keys into the node file itself, under `ctx`'s vault
+  write lock, and then runs `ctx publish`. That direct write cannot work on ciphertext.
+- Tested with `ctx` 3.7.1 and the official `mcp` Python SDK 1.30.0.
 
 ## Licensing
 

@@ -10,6 +10,7 @@ replacing this file is all the later proposal costs.
 from __future__ import annotations
 
 import json
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -22,14 +23,26 @@ NOTE = "Provisional. Follows the working text in draft v0.6 Notes D, which a sep
 
 
 def store_origin(vault: Path) -> str:
-    """ctx has no store id yet, so mint one once per vault and keep it beside the vault data."""
+    """ctx has no store id yet, so mint one once per vault and keep it beside the vault data.
+
+    `.omp/origin` is not a node: `ctx verify`, `validate`, `list` and `index` do not see it.
+    Creation is exclusive, so two first runs at once agree on one origin.
+    """
     path = vault / ORIGIN_FILE
-    if path.is_file():
-        return path.read_text(encoding="utf-8").strip()
     path.parent.mkdir(exist_ok=True)
     origin = f"store:{uuid.uuid4()}"
-    path.write_text(origin + "\n", encoding="utf-8")
-    return origin
+    try:
+        with path.open("x", encoding="utf-8") as f:
+            f.write(origin + "\n")
+        return origin
+    except FileExistsError:
+        pass
+    for _ in range(50):  # the winner may not have written its line yet
+        stored = path.read_text(encoding="utf-8").strip()
+        if stored:
+            return stored
+        time.sleep(0.02)
+    raise RuntimeError(f"{path} is empty")
 
 
 def build(origin: str, exported_at: str, media_types: list[str], selection: str) -> dict[str, Any]:

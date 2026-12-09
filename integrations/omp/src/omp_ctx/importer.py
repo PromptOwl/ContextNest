@@ -21,6 +21,8 @@ from .refs import Resolver
 from .scan import scan
 
 _UNSAFE = re.compile(r"[^\w./ -]+", re.UNICODE)
+# Names Windows will not create, with or without an extension (CON, con.md, LPT1 ...).
+_RESERVED = re.compile(r"(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?", re.I)
 
 
 def local_id(plan: ImportPlan) -> str:
@@ -31,10 +33,9 @@ def local_id(plan: ImportPlan) -> str:
         key = hashlib.sha256(plan.origin.encode("utf-8")).hexdigest()[:8]
         wanted = f"omp/{key}/{plan.identifier}"
     parts = [_UNSAFE.sub("-", p).strip(" .") for p in wanted.replace("\\", "/").split("/")]
-    parts = [p for p in parts if p and p != ".."]
-    if not parts:
-        parts = ["memory"]
-    joined = "/".join(parts).removesuffix(".md")
+    parts = [p for p in parts if p and p != ".."] or ["memory"]
+    parts[-1] = parts[-1].removesuffix(".md") or "memory"
+    joined = "/".join(f"{p}-" if _RESERVED.fullmatch(p) else p for p in parts)
     return joined if joined.startswith(("nodes/", "sources/")) else f"nodes/{joined}"
 
 
@@ -114,11 +115,12 @@ def _write_metadata(ctx: Ctx, node_id: str, plan: ImportPlan, key: tuple[str, st
 
 def _create(ctx: Ctx, node_id: str, plan: ImportPlan, key: tuple[str, str], rd: str, gate: bool) -> str:
     ctx.add(node_id, node_type=plan.node_type, title=plan.title or plan.identifier, tags=plan.tags, body=plan.body)
-    _write_metadata(ctx, node_id, plan, key, rd)
-    if gate:
-        return "held"  # a person approves it with `ctx review approve`
-    ctx.publish(node_id, "omp-ctx import: metadata")
-    return "created"
+    with ctx.undo_add_on_error(node_id):
+        _write_metadata(ctx, node_id, plan, key, rd)
+        if gate:
+            return "held"  # a person approves it with `ctx review approve`
+        ctx.publish(node_id, "omp-ctx import: metadata")
+        return "created"
 
 
 def _update(ctx: Ctx, node_id: str, plan: ImportPlan, key: tuple[str, str], rd: str, gate: bool) -> str:

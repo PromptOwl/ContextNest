@@ -23,11 +23,13 @@ import uuid
 from typing import Any
 
 from . import mapping
-from .ctxcli import Ctx, CtxError, split_document
+from .ctxcli import Ctx, split_document
 from .refs import Resolver
 
 PROTOCOL = "2025-06-18"
 PREFIX = "nodes/memories/"
+MAX_LIMIT = {"recall": 100, "list": 1000}
+MAX_REQUEST = 4 * 1024 * 1024  # characters in one JSON-RPC line
 CAPABILITIES: dict[str, Any] = {
     "protocol_version": mapping.PROTOCOL_VERSION,
     "runtime": {
@@ -81,6 +83,14 @@ def _uuid(s: str) -> str | None:
         return None
 
 
+def _memory(nid: str) -> bool:
+    return nid.startswith(PREFIX) and _uuid(nid[len(PREFIX):]) is not None
+
+
+def _limit(value: Any, default: int, tool: str) -> int:
+    return min(max(int(value if value is not None else default), 1), MAX_LIMIT[tool])
+
+
 class Store:
     def __init__(self, vault: str | os.PathLike[str]) -> None:
         self.ctx = Ctx(vault)
@@ -88,10 +98,7 @@ class Store:
     # ------------------------------------------------------------------ helpers
     def node_id(self, identifier: str) -> str | None:
         ident = _uuid(identifier)
-        if ident is None:
-            return None
-        nid = PREFIX + ident
-        return nid if self.ctx.run("read", nid, "--raw", check=False).returncode == 0 else None
+        return PREFIX + ident if ident and self.ctx.exists(PREFIX + ident) else None
 
     def versions(self, nid: str) -> list[dict[str, Any]]:
         return self.ctx.history(nid)
@@ -117,8 +124,10 @@ class Store:
         out.update(rec)
         return out
 
-    def resolver(self) -> Resolver:
-        return Resolver([n["id"] for n in self.ctx.list_nodes()])
+    def listed(self) -> tuple[list[dict[str, Any]], Resolver]:
+        """One `ctx list` per call: the nodes, and the resolver built from them."""
+        nodes = self.ctx.list_nodes()
+        return nodes, Resolver([n["id"] for n in nodes])
 
     # ------------------------------------------------------------------ 4.3
     def lookup(self, identifier: str, rev: str | None = None) -> dict[str, Any]:
@@ -141,25 +150,27 @@ class Store:
             fm, body = split_document(proc.stdout.removesuffix("\n"))
             served = rev
             history = [v for v in history if int(v["version"]) <= int(rev)]
-        return {"results": [{"memory": self.memory(nid, fm, body, history, served, self.resolver())}]}
+        return {"results": [{"memory": self.memory(nid, fm, body, history, served, self.listed()[1])}]}
 
     # ------------------------------------------------------------------ 4.2
     def recall(self, query: str, limit: int = 5, tags: list[str] | None = None) -> dict[str, Any]:
         want = {t.lstrip("#") for t in (tags or [])}
-        hits = self.ctx._json("search", query, "--json", "--limit", "0")
-        resolver, results = None, []
-        for hit in hits:
+        nodes, resolver = self.listed()
+        # Runtime memories only (their identifier is a UUID, 3.1), with every requested tag. Both
+        # are judged from the one `ctx list`, so only hits that are returned cost a read.
+        wanted = {n["id"] for n in nodes if _memory(n["id"]) and want <= set(mapping.native_tags(n))}
+        # `ctx search` cannot scope to a folder, so a --limit would cut before this filter and
+        # come back short. Search output is ids and scores only; reads stop at `limit`.
+        results = []
+        for hit in self.ctx._json("search", query, "--json", "--limit", "0"):
             nid = hit["id"]
-            if not nid.startswith(PREFIX) or _uuid(nid[len(PREFIX):]) is None:
-                continue  # only runtime memories: their identifier is a UUID (3.1)
-            node = self.ctx.read(nid)
+            if nid not in wanted:
+                continue
             history = self.versions(nid)
             if not history:
-                continue
-            resolver = resolver or self.resolver()
+                continue  # held for review: not yet a revision
+            node = self.ctx.read(nid)
             mem = self.memory(nid, node.frontmatter, node.body, history, str(history[-1]["version"]), resolver)
-            if not want <= set(mem.get("tags", [])):
-                continue
             results.append({"memory": mem, "score": hit.get("score")})
             if len(results) >= limit:
                 break
@@ -173,9 +184,8 @@ class Store:
         args = ["list", "--json", "--limit", "0"]
         args += ["--type", node_type] if node_type else []
         args += ["--tag", tag.lstrip("#")] if tag else []
-        nodes = sorted((n for n in self.ctx._json(*args)
-                        if n["id"].startswith(PREFIX) and _uuid(n["id"][len(PREFIX):])), key=lambda n: n["id"])
-        start, results = int(cursor or 0), []
+        nodes = sorted((n for n in self.ctx._json(*args) if _memory(n["id"])), key=lambda n: n["id"])
+        start, results = max(int(cursor or 0), 0), []
         for n in nodes[start:start + limit]:
             history = self.versions(n["id"])
             if not history:
@@ -219,14 +229,15 @@ class Store:
             nid = PREFIX + uid
             first = body.strip().splitlines()[0][:60]
             self.ctx.add(nid, node_type="document", title=title or first, tags=tags or [], body=body)
-            # The adapter's identifier rule is `uid`, else path; write it so mapping.to_record yields the UUID.
-            self.ctx.patch_frontmatter(nid, {"uid": uid})
-            if self.ctx.review_on():  # never bypass the gate: held until a person approves
-                res = ok("created", nid)
-                res["receipt"]["detail"] = "held for review; lookup returns unavailable until approved"
-                return res
-            self.ctx.publish(nid, "omp runtime: create")
-            return ok("created", nid)
+            with self.ctx.undo_add_on_error(nid):
+                # The adapter's identifier rule is `uid`, else path; write it so mapping.to_record yields the UUID.
+                self.ctx.patch_frontmatter(nid, {"uid": uid})
+                if self.ctx.review_on():  # never bypass the gate: held until a person approves
+                    res = ok("created", nid)
+                    res["receipt"]["detail"] = "held for review; lookup returns unavailable until approved"
+                    return res
+                self.ctx.publish(nid, "omp runtime: create")
+                return ok("created", nid)
 
         nid = self.node_id(str(ident))
         if nid is None:
@@ -254,17 +265,19 @@ def call(store: Store, name: str, args: dict[str, Any]) -> Any:
     if name == "remember":
         return store.remember(args)
     if name == "recall":
-        return store.recall(args["query"], int(args.get("limit", 5)), args.get("tags"))
+        return store.recall(args["query"], _limit(args.get("limit"), 5, "recall"), args.get("tags"))
     if name == "lookup":
         return store.lookup(args["identifier"], args.get("rev"))
     if name == "list":
-        return store.list_memories(args.get("type"), args.get("tag"), int(args.get("limit", 100)), args.get("cursor"))
+        return store.list_memories(args.get("type"), args.get("tag"), _limit(args.get("limit"), 100, "list"), args.get("cursor"))
     if name == "capabilities":
         return CAPABILITIES
     raise ValueError(f"unknown tool {name}")
 
 
-def handle(store: Store, msg: dict[str, Any]) -> dict[str, Any] | None:
+def handle(store: Store, msg: Any) -> dict[str, Any] | None:
+    if not isinstance(msg, dict):  # JSON-RPC batches (arrays) are not supported by this server
+        return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "batch requests are not supported"}}
     method, mid = msg.get("method"), msg.get("id")
     if mid is None:  # notification (e.g. notifications/initialized)
         return None
@@ -281,7 +294,7 @@ def handle(store: Store, msg: dict[str, Any]) -> dict[str, Any] | None:
         try:
             out = call(store, p.get("name"), p.get("arguments") or {})
             result = {"content": [{"type": "text", "text": json.dumps(out, indent=2, ensure_ascii=False)}]}
-        except (CtxError, Exception) as e:  # noqa: BLE001  tool errors go back to the model, not the transport
+        except Exception as e:  # noqa: BLE001  tool errors go back to the model, not the transport
             result = {"content": [{"type": "text", "text": f"error: {e}"}], "isError": True}
     elif method == "ping":
         result = {}
@@ -299,13 +312,20 @@ def main() -> int:
         print("set CONTEXTNEST_VAULT_PATH (or pass the vault path)", file=sys.stderr)
         return 2
     store = Store(vault)
-    for line in sys.stdin:
-        if not line.strip():
+    # Phase 1 transport: one JSON object per line. No batches (see handle), and a line longer
+    # than MAX_REQUEST is skipped unread past the limit and answered with an error.
+    while line := sys.stdin.readline(MAX_REQUEST + 1):
+        if len(line) > MAX_REQUEST:
+            while line and not line.endswith("\n"):
+                line = sys.stdin.readline(MAX_REQUEST)
+            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "request too large"}}
+        elif not line.strip():
             continue
-        try:
-            reply = handle(store, json.loads(line))
-        except json.JSONDecodeError:
-            reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
+        else:
+            try:
+                reply = handle(store, json.loads(line))
+            except json.JSONDecodeError:
+                reply = {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}}
         if reply is not None:
             sys.stdout.write(json.dumps(reply, ensure_ascii=False) + "\n")
             sys.stdout.flush()

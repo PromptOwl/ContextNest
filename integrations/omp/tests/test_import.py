@@ -4,7 +4,7 @@ import json
 import pytest
 from conftest import actions, manifest_for, node_ids, records_by_id, run_ctx, write_record
 
-from omp_ctx.ctxcli import Ctx
+from omp_ctx.ctxcli import Ctx, CtxError
 from omp_ctx.exporter import export_vault
 from omp_ctx.importer import import_directory, local_id
 from omp_ctx.mapping import ImportPlan
@@ -240,6 +240,10 @@ def test_record_cannot_escalate_through_the_extension(make_vault, tmp_path):
     ("nodes/ok/x.md", "nodes/ok/x"),
     ("a/..\\..\\b", "nodes/a/b"),
     ("...", "nodes/memory"),
+    ("con", "nodes/con-"),
+    ("team/NUL.md", "nodes/team/NUL-"),
+    ("lpt1.txt/x", "nodes/lpt1.txt-/x"),
+    ("console", "nodes/console"),
 ])
 def test_paths_are_confined(wanted, expected):
     assert local_id(ImportPlan(origin="o", identifier="i", path=wanted)) == expected
@@ -257,3 +261,16 @@ def test_no_origin_warns_and_stays_idempotent(make_vault, tmp_path):
     first = import_directory(v, d)
     assert first["warnings"]
     assert import_directory(v, d)["memories"][0]["action"] == "unchanged"
+
+
+def test_failure_after_add_leaves_no_orphan(make_vault, tmp_path, monkeypatch):
+    v = make_vault()
+
+    def fail(*_a, **_k):
+        raise CtxError("publish failed")
+
+    monkeypatch.setattr(Ctx, "publish", fail)
+    entry = import_directory(v, stage(tmp_path))["memories"][0]
+    assert entry["reason"] == "ctx_error" and "publish failed" in entry["details"][0]
+    assert entry["local_id"] not in node_ids(v) and not (v / f"{entry['local_id']}.md").exists()
+    run_ctx(v, "verify")
