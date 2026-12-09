@@ -19,6 +19,9 @@ import subprocess
 import tempfile
 import time
 import uuid
+import contextlib
+import random
+import threading
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -111,13 +114,15 @@ class Ctx:
         return RawNode(node_id, frontmatter, body)
 
     def history(self, node_id: str) -> list[dict[str, Any]]:
-        proc = self.run("history", node_id, "--json", check=False)
-        if proc.returncode != 0:
-            return []  # a node that was never published has no history yet
+        """Published versions, oldest first. [] only when ctx says the node has none (never
+        published, e.g. held for review); any other failure raises."""
+        out = self.run("history", node_id, "--json").stdout
+        if out.startswith("No version history"):  # ctx prints this notice, not JSON, exit 0
+            return []
         try:
-            return json.loads(proc.stdout).get("versions", [])
-        except json.JSONDecodeError:
-            return []  # e.g. a file renamed outside ctx: ctx prints a notice, not JSON
+            return json.loads(out)["versions"]
+        except (json.JSONDecodeError, KeyError, TypeError) as e:
+            raise CtxError(f"unexpected output from ctx history {node_id}: {out[:120]!r}") from e
 
     def review_on(self) -> bool:
         return self.run("config", "get", "review").stdout.strip() == "on"
@@ -184,42 +189,116 @@ class Ctx:
             tmp.write_bytes(f"---{nl}{head}---{nl}{nl}{body}".encode("utf-8"))
             tmp.replace(path)
 
-    @contextmanager
-    def _vault_lock(self) -> Iterator[None]:
-        """`ctx`'s per-vault write lock (engine vault-lock.ts): an atomic mkdir of .versions/.lock,
-        with an owner token, stolen once it has not been touched for 30 s. Works on Windows too."""
-        lock = self.vault / ".versions" / ".lock"
-        lock.parent.mkdir(exist_ok=True)
-        token, deadline = str(uuid.uuid4()), time.monotonic() + 60
-        while True:
-            try:
-                lock.mkdir()
-                break
-            except FileExistsError:
-                try:
-                    if time.time() - lock.stat().st_mtime > 30:
-                        shutil.rmtree(lock, ignore_errors=True)
-                        continue
-                except FileNotFoundError:
-                    continue
-                if time.monotonic() > deadline:
-                    raise CtxError("the vault write lock is held by another writer; retry") from None
-                time.sleep(0.05)
-        (lock / "owner").write_text(token, encoding="utf-8")
-        try:
-            yield
-        finally:
-            try:
-                if (lock / "owner").read_text(encoding="utf-8") == token:
-                    shutil.rmtree(lock, ignore_errors=True)
-            except OSError:
-                pass
+    def _vault_lock(self) -> contextlib.AbstractContextManager[None]:
+        """`ctx`'s own per-vault write lock, `.versions/.lock`. Not re-entrant and with no override:
+        it cannot be held across a `ctx` call, because that `ctx` would wait on it."""
+        return dir_lock(self.vault / ".versions" / ".lock", self.vault / ".omp" / "steal")
+
+    def bridge_lock(self) -> contextlib.AbstractContextManager[None]:
+        """omp-ctx's own write lock, `.omp/write.lock`: serializes omp-ctx writers on this vault
+        across whole read-check-write sequences that run `ctx` in between. Other `ctx` writers
+        do not take it."""
+        return dir_lock(self.vault / ".omp" / "write.lock", self.vault / ".omp" / "steal")
 
     def _node_file(self, node_id: str) -> Path:
         path = (self.vault / f"{node_id}.md").resolve()
         if not path.is_relative_to(self.vault):
             raise CtxError(f"{node_id} is outside the vault")
         return path
+
+
+# Mirrors the engine's packages/engine/src/vault-lock.ts and must be kept in step with it: atomic
+# mkdir, owner token, heartbeat, the same timings. It differs in one place, the steal: the engine
+# removes a stale lock and retries, so two waiters that both judged it stale can race (A removes
+# it and takes a fresh lock, then B's late removal deletes A's live lock). Here a waiter first
+# claims the stale lock's generation (its owner token, else its mtime) with an atomic mkdir of
+# `<claims>/<name>-<generation>`; only the one claimant removes it, after checking it is still
+# that generation. Claims are pruned once older than any waiter can be. A `ctx` process stealing
+# `.versions/.lock` still uses the engine's steal.
+STALE_S, HEARTBEAT_S, ACQUIRE_TIMEOUT_S, RETRY_S, CLAIM_TTL_S = 30.0, 10.0, 60.0, 0.04, 600.0
+
+
+def _generation(lock: Path) -> str | None:
+    """Which acquisition holds `lock` (its owner token, else its mtime); None if it is gone."""
+    try:
+        mtime = lock.stat().st_mtime_ns
+    except FileNotFoundError:
+        return None
+    try:
+        return "t" + (lock / "owner").read_text(encoding="utf-8").strip()
+    except OSError:
+        return f"m{mtime}"
+
+
+def _stale(lock: Path) -> bool:
+    try:
+        return time.time() - lock.stat().st_mtime > STALE_S
+    except FileNotFoundError:
+        return False
+
+
+def _steal(lock: Path, claims: Path) -> None:
+    """Remove `lock` if it is stale, with at most one remover per stale generation."""
+    generation = _generation(lock)  # read before the age, so a fresh lock is never judged by an old one's
+    if generation is None or not _stale(lock) or not re.fullmatch(r"[A-Za-z0-9-]{1,80}", generation):
+        return
+    claims.mkdir(parents=True, exist_ok=True)
+    for old in claims.iterdir():  # no waiter lives longer than ACQUIRE_TIMEOUT_S
+        try:
+            if time.time() - old.stat().st_mtime > CLAIM_TTL_S:
+                old.rmdir()
+        except OSError:
+            pass
+    try:
+        (claims / f"{lock.name.lstrip('.')}-{generation}").mkdir()
+    except FileExistsError:
+        return  # another waiter is stealing this generation
+    if _generation(lock) == generation and _stale(lock):
+        shutil.rmtree(lock, ignore_errors=True)
+
+
+@contextmanager
+def dir_lock(lock: Path, claims: Path) -> Iterator[None]:
+    """Hold the mkdir lock at `lock` for the block. Works on POSIX and Windows."""
+    lock.parent.mkdir(parents=True, exist_ok=True)
+    token, deadline = str(uuid.uuid4()), time.monotonic() + ACQUIRE_TIMEOUT_S
+    while True:
+        try:
+            lock.mkdir()
+            break
+        except FileExistsError:
+            _steal(lock, claims)
+        except PermissionError:
+            if os.name != "nt":  # Windows: the previous holder's lock is mid-removal
+                raise
+        if time.monotonic() > deadline:
+            raise CtxError(f"{lock} is held by another writer; retry") from None
+        time.sleep(RETRY_S + random.random() * RETRY_S)
+    try:
+        (lock / "owner").write_text(token, encoding="utf-8")
+    except OSError:
+        pass  # still exclusive; only the safe release is lost
+    stop = threading.Event()
+
+    def heartbeat() -> None:
+        while not stop.wait(HEARTBEAT_S):
+            try:
+                os.utime(lock)
+            except OSError:
+                pass
+
+    beat = threading.Thread(target=heartbeat, daemon=True)
+    beat.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        beat.join()
+        try:
+            if (lock / "owner").read_text(encoding="utf-8") == token:
+                shutil.rmtree(lock, ignore_errors=True)
+        except OSError:
+            pass
 
 
 class _body_file:

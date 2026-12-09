@@ -21,7 +21,7 @@
 
 >>> remember (create, with system fields checksum+scope)
 {
-  "identifier": "ea18a38f-15af-49b5-82af-2214d834bf68",
+  "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
   "rev": "2",
   "receipt": {
     "outcome": "created",
@@ -37,21 +37,21 @@
   "results": [
     {
       "memory": {
-        "identifier": "ea18a38f-15af-49b5-82af-2214d834bf68",
+        "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
         "rev": "2",
         "ancestors": [
           "1"
         ],
         "protocol_version": "0.6",
-        "path": "nodes/memories/ea18a38f-15af-49b5-82af-2214d834bf68.md",
+        "path": "nodes/memories/56711d71-1404-45a8-b89e-98f1f3617641.md",
         "title": "Status updates move to Friday",
         "media_type": "text/markdown",
         "tags": [
           "team-process"
         ],
-        "created_at": "2026-12-09T19:49:47.359Z",
+        "created_at": "2026-12-09T22:33:47.435Z",
         "version": 2,
-        "updated_at": "2026-12-09T19:49:48.327Z",
+        "updated_at": "2026-12-09T22:33:47.778Z",
         "body": "Status updates are due Fridays from Sep 15.\n",
         "contextnest.node": {
           "type": "document",
@@ -65,7 +65,7 @@
 
 >>> remember (revise, supersedes=[rev1])
 {
-  "identifier": "ea18a38f-15af-49b5-82af-2214d834bf68",
+  "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
   "rev": "3",
   "receipt": {
     "outcome": "updated"
@@ -95,21 +95,21 @@
   "results": [
     {
       "memory": {
-        "identifier": "ea18a38f-15af-49b5-82af-2214d834bf68",
+        "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
         "rev": "2",
         "ancestors": [
           "1"
         ],
         "protocol_version": "0.6",
-        "path": "nodes/memories/ea18a38f-15af-49b5-82af-2214d834bf68.md",
+        "path": "nodes/memories/56711d71-1404-45a8-b89e-98f1f3617641.md",
         "title": "Status updates move to Friday",
         "media_type": "text/markdown",
         "tags": [
           "team-process"
         ],
-        "created_at": "2026-12-09T19:49:47.359Z",
+        "created_at": "2026-12-09T22:33:47.435Z",
         "version": 2,
-        "updated_at": "2026-12-09T19:49:48.327Z",
+        "updated_at": "2026-12-09T22:33:47.778Z",
         "body": "Status updates are due Fridays from Sep 15.\n",
         "contextnest.node": {
           "type": "document",
@@ -123,14 +123,14 @@
 
 >>> lookup (rev 1: ctx add, before the uid publish)
 {
-  "identifier": "ea18a38f-15af-49b5-82af-2214d834bf68",
+  "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
   "rev": "1",
   "body": "Status updates are due Fridays from Sep 15.\n"
 }
 
 >>> lookup (head after revise)
 {
-  "identifier": "ea18a38f-15af-49b5-82af-2214d834bf68",
+  "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
   "rev": "3",
   "ancestors": [
     "2",
@@ -144,22 +144,22 @@
   "results": [
     {
       "memory": {
-        "identifier": "ea18a38f-15af-49b5-82af-2214d834bf68",
+        "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
         "rev": "3",
         "ancestors": [
           "2",
           "1"
         ],
         "protocol_version": "0.6",
-        "path": "nodes/memories/ea18a38f-15af-49b5-82af-2214d834bf68.md",
+        "path": "nodes/memories/56711d71-1404-45a8-b89e-98f1f3617641.md",
         "title": "Status updates move to Friday",
         "media_type": "text/markdown",
         "tags": [
           "team-process"
         ],
-        "created_at": "2026-12-09T19:49:47.359Z",
+        "created_at": "2026-12-09T22:33:47.435Z",
         "version": 3,
-        "updated_at": "2026-12-09T19:49:51.162Z",
+        "updated_at": "2026-12-09T22:33:48.678Z",
         "body": "Status updates are due Fridays from Sep 15. They were due Tuesdays before that.\n",
         "contextnest.node": {
           "type": "document",
@@ -179,7 +179,7 @@
 
 >>> remember (create a second memory)
 {
-  "identifier": "6457be6c-4f0a-4ce9-9510-9ea21c7a34fe",
+  "identifier": "31e79d12-2066-4146-8743-6ea83b0087b6",
   "rev": "2",
   "receipt": {
     "outcome": "created"
@@ -190,24 +190,24 @@
 {
   "results": [
     {
-      "identifier": "6457be6c-4f0a-4ce9-9510-9ea21c7a34fe",
+      "identifier": "31e79d12-2066-4146-8743-6ea83b0087b6",
       "rev": "2",
       "type": "document",
       "title": "Where release notes live",
       "tags": [
         "docs"
       ],
-      "updated_at": "2026-12-09T19:49:58.971Z"
+      "updated_at": "2026-12-09T22:33:51.323Z"
     },
     {
-      "identifier": "ea18a38f-15af-49b5-82af-2214d834bf68",
+      "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
       "rev": "3",
       "type": "document",
       "title": "Status updates move to Friday",
       "tags": [
         "team-process"
       ],
-      "updated_at": "2026-12-09T19:49:51.166Z"
+      "updated_at": "2026-12-09T22:33:48.680Z"
     }
   ]
 }
@@ -215,7 +215,7 @@
 >>> list tag=docs
 [
   [
-    "6457be6c-4f0a-4ce9-9510-9ea21c7a34fe",
+    "31e79d12-2066-4146-8743-6ea83b0087b6",
     "2",
     "Where release notes live"
   ]
@@ -224,11 +224,11 @@
 >>> list limit=1, then cursor
 {
   "page1": [
-    "6457be6c-4f0a-4ce9-9510-9ea21c7a34fe"
+    "31e79d12-2066-4146-8743-6ea83b0087b6"
   ],
   "next_cursor": "1",
   "page2": [
-    "ea18a38f-15af-49b5-82af-2214d834bf68"
+    "56711d71-1404-45a8-b89e-98f1f3617641"
   ],
   "page2_next_cursor": null
 }
@@ -259,7 +259,8 @@
       "risk_assessed": false
     },
     "remember": {
-      "extra_parameters": []
+      "extra_parameters": [],
+      "stale_check": "atomic among omp-ctx writers on this vault only; not against other ctx writers until ctx has compare-and-swap"
     },
     "async_remember": false
   }

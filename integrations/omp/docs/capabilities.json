@@ -23,7 +23,8 @@
       "risk_assessed": false
     },
     "remember": {
-      "extra_parameters": []
+      "extra_parameters": [],
+      "stale_check": "atomic among omp-ctx writers on this vault only; not against other ctx writers until ctx has compare-and-swap"
     },
     "async_remember": false
   }

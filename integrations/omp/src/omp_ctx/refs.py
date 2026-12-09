@@ -14,7 +14,7 @@ Two comparison rules apply, and they are kept apart:
 from __future__ import annotations
 
 import re
-from typing import Iterable
+from typing import Callable, Iterable
 
 _FENCE = re.compile(r"^(```|~~~).*?^\1\s*$", re.S | re.M)
 _CODE = re.compile(r"`[^`\n]+`")
@@ -77,3 +77,30 @@ class Resolver:
         if ref.startswith("contextnest://") and "/" in bare and not bare.startswith("nodes/"):
             return bare.split("/", 1)[1] in self._loose
         return False
+
+
+class LazyResolver:
+    """A Resolver for one memory: a reference that names a node file resolves on a file check;
+    anything else (a title, a dangling link) falls back to the full Resolver, built once."""
+
+    def __init__(self, exists: Callable[[str], bool], full: Callable[[], Resolver]) -> None:
+        self._exists, self._make, self._full = exists, full, None
+
+    def _file(self, ref: str) -> bool:
+        if "://" in ref and not ref.startswith("contextnest://"):
+            return False
+        bare = _bare(ref)
+        if ref.startswith("contextnest://") and "/" in bare and not bare.startswith("nodes/"):
+            bare = bare.split("/", 1)[1]  # contextnest://<nest>/<id>
+        return self._exists("nodes/" + bare.removeprefix("nodes/"))
+
+    def full(self) -> Resolver:
+        if self._full is None:
+            self._full = self._make()
+        return self._full
+
+    def resolves(self, ref: str) -> bool:
+        return self._file(ref) or self.full().resolves(ref)
+
+    def resolves_wiki(self, ref: str) -> bool:
+        return self._file(ref) or self.full().resolves_wiki(ref)

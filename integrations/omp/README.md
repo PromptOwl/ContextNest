@@ -32,9 +32,10 @@ no conformance claim. Related OMP discussion: [issue #79](https://github.com/The
   that exact past revision (served by `ctx reconstruct`), not only the head. Each memory
   carries its `rev` and the list of earlier revisions as `ancestors`.
 - **Stale writes are rejected.** A revise sends `supersedes: [rev]`. If `rev` is no longer the
-  head, `remember` returns `rejected` with reason `stale` and the current `rev`. The check is
-  done by the adapter before `ctx update`; ctx has no compare-and-swap yet, so two concurrent
-  writers can still race.
+  head, `remember` returns `rejected` with reason `stale` and the current `rev`. The check and
+  the write run under the bridge's own lock (`<vault>/.omp/write.lock`), so two omp-ctx writers
+  cannot both land on one `rev`. A writer that is not omp-ctx (plain `ctx update`, another
+  tool) does not take that lock and can still slip in, until ctx has compare-and-swap.
 - **Discovery.** `list` (an extension, not a RUNTIME.md v0.1 call) enumerates every runtime
   memory once, at its head `rev`, with paging.
 - **Review gate.** With ctx's `review: on`, writes are held for a person and are not readable
@@ -87,7 +88,7 @@ a saved run is in `docs/runtime-live-test.txt`.
 | Call | Backed by | Status |
 |---|---|---|
 | `remember` (create) | `ctx add nodes/memories/<uuid>`, then `uid` written and `ctx publish` | built: `created` |
-| `remember` (revise) | read and merge, then `ctx update` | built: `updated`; `rejected` with `stale`, `unknown_identifier` or `invalid` |
+| `remember` (revise) | under the bridge lock: check the head, read and merge, then `ctx update` | built: `updated` (with review on, `detail` says it is held and `rev` does not move); `rejected` with `stale`, `unknown_identifier` or `invalid` |
 | `recall` | `ctx search --json`, filtered to runtime memories; `tags` (all must match), `limit` | built: heads only, with `rev` and `score` |
 | `lookup` (head) | `ctx read` | built |
 | `lookup` (older `rev`) | `ctx reconstruct <path> <version>` | built: the exact past revision |
@@ -138,10 +139,14 @@ Reports stay outside the memory object.
   `receipt.ignored`, not stored.
 - **`recall` sees only runtime memories** (UUID-identified nodes under `nodes/memories/`), not
   every node in a vault.
-- **The stale check can race.** `ctx update` has no expected-version argument.
-- **One direct file write.** ctx has no command to set `metadata` or `derived_from`, so the
-  adapter writes those keys into the node file and then runs `ctx publish`. It does not take
-  ctx's lock, so don't run it alongside another writer. A new memory lands as two versions.
+- **The stale check is atomic among omp-ctx writers only.** `ctx update` has no
+  expected-version argument, and ctx's vault lock cannot be held across a `ctx` call (ctx takes
+  it itself and it is not re-entrant). A non-omp-ctx writer can still race a revise.
+- **One direct file write.** ctx has no command to set `metadata`, `derived_from` or `uid`, so
+  the adapter writes those keys into the node file under ctx's vault write lock and then runs
+  `ctx publish`. A new memory lands as two versions. The lock code mirrors the engine's
+  `vault-lock.ts` and must track it; its stale-lock steal is claimed per lock generation, so
+  two omp-ctx waiters cannot both steal, but a `ctx` process steals the engine's way.
 - **ctx's checksum covers the body only.** It travels as `contextnest.node.body_checksum`, not
   as the draft's `checksum`.
 - **The store origin is minted by the adapter** in `<vault>/.omp/origin`, since ctx has none.

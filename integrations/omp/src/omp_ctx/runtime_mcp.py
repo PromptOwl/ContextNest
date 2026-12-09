@@ -24,9 +24,12 @@ from typing import Any
 
 from . import mapping
 from .ctxcli import Ctx, split_document
-from .refs import Resolver
+from .refs import LazyResolver, Resolver
 
-PROTOCOL = "2025-06-18"
+# MCP versions this server answers in. It uses only initialize, ping, tools/list and tools/call
+# with text content, which are the same in all four. Any other version gets the newest (MCP
+# lifecycle: the server replies with a version it supports; the client decides).
+PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 PREFIX = "nodes/memories/"
 MAX_LIMIT = {"recall": 100, "list": 1000}
 MAX_REQUEST = 4 * 1024 * 1024  # characters in one JSON-RPC line
@@ -40,12 +43,17 @@ CAPABILITIES: dict[str, Any] = {
         "bindings": ["tools"],
         "system_fields": "ignore",
         "recall": {"shape": False, "extra_parameters": [], "risk_assessed": False},
-        "remember": {"extra_parameters": []},
+        "remember": {"extra_parameters": [],
+                     # 4.1 stale check, stated plainly (not a RUNTIME.md v0.1 key).
+                     "stale_check": "atomic among omp-ctx writers on this vault only; not against "
+                                    "other ctx writers until ctx has compare-and-swap"},
         "async_remember": False,
     },
 }
 TOOLS = [
-    {"name": "remember", "description": "Save a memory (RUNTIME.md 4.1). Create: body (+ title, tags). Revise: identifier + supersedes=[current rev]. Returns {identifier, rev, receipt}.",
+    {"name": "remember", "description": "Save a memory (RUNTIME.md 4.1). Create: body (+ title, tags). Revise: identifier + supersedes=[current rev]. Returns {identifier, rev, receipt}. "
+                                        "The stale check is atomic among omp-ctx writers on this vault, not against other ctx writers "
+                                        "(ctx has no compare-and-swap yet). With review on, a write is held: receipt.detail says so and rev does not move.",
      "inputSchema": {"type": "object", "required": ["body"], "properties": {
          "body": {"type": "string"}, "title": {"type": "string"},
          "tags": {"type": "array", "items": {"type": "string"}},
@@ -74,6 +82,8 @@ SYSTEM_FIELDS = {"origin", "created_at", "updated_at", "rev", "ancestors", "chec
 # Request fields this build reads. Other 4.1 fields (media_type, path, valid_*, links, evidence,
 # space, provenance_hint, idempotency_key) are not stored yet, so they are named in ignored too.
 _READ = {"body", "title", "tags", "identifier", "supersedes", "session_id"}
+HELD = {"created": "held for review; lookup returns unavailable until approved",
+        "updated": "held for review; rev is unchanged and lookup returns the current rev until approved"}
 
 
 def _uuid(s: str) -> str | None:
@@ -100,15 +110,12 @@ class Store:
         ident = _uuid(identifier)
         return PREFIX + ident if ident and self.ctx.exists(PREFIX + ident) else None
 
-    def versions(self, nid: str) -> list[dict[str, Any]]:
-        return self.ctx.history(nid)
-
     def head_rev(self, nid: str) -> str | None:
-        hist = self.versions(nid)
+        hist = self.ctx.history(nid)
         return str(hist[-1]["version"]) if hist else None
 
     def memory(self, nid: str, frontmatter: dict[str, Any], body: str, history: list[dict[str, Any]],
-               rev: str, resolver: Resolver) -> dict[str, Any]:
+               rev: str, resolver: Resolver | LazyResolver) -> dict[str, Any]:
         """The adapter's record (mapping.to_record), projected to 4.0: no checksum (1.2), plus rev."""
         # A revision written before the uid landed (ctx add, then the uid publish) still names
         # the same memory: the identifier is the memory's, never the revision's (3.1).
@@ -134,7 +141,7 @@ class Store:
         nid = self.node_id(identifier)
         if nid is None:
             return {"error": "not_found"}
-        history = self.versions(nid)
+        history = self.ctx.history(nid)
         if not history:
             return {"error": "unavailable"}  # held for review: on disk, not yet a revision
         head = str(history[-1]["version"])
@@ -150,7 +157,25 @@ class Store:
             fm, body = split_document(proc.stdout.removesuffix("\n"))
             served = rev
             history = [v for v in history if int(v["version"]) <= int(rev)]
-        return {"results": [{"memory": self.memory(nid, fm, body, history, served, self.listed()[1])}]}
+        # References resolve by a file check first; only one that misses (a title, a dangling
+        # link) costs the full `ctx list`.
+        resolver = LazyResolver(self._exists, lambda: self.listed()[1])
+        return {"results": [{"memory": self.memory(nid, fm, body, history, served, resolver)}]}
+
+    def _exists(self, nid: str) -> bool:
+        """Is `nid` a node file, compared exactly (#30), also on a case-insensitive filesystem?"""
+        parts = nid.split("/")
+        if any(not p or p[0] in "._" for p in parts) or parts[-1] == "INDEX":
+            return False  # ctx's own files (.versions, _suggestions, INDEX) are not nodes
+        here = self.ctx.vault
+        for name in parts[:-1] + [parts[-1] + ".md"]:
+            try:
+                if name not in os.listdir(here):
+                    return False
+            except OSError:
+                return False
+            here = here / name
+        return here.is_file()
 
     # ------------------------------------------------------------------ 4.2
     def recall(self, query: str, limit: int = 5, tags: list[str] | None = None) -> dict[str, Any]:
@@ -166,7 +191,7 @@ class Store:
             nid = hit["id"]
             if nid not in wanted:
                 continue
-            history = self.versions(nid)
+            history = self.ctx.history(nid)
             if not history:
                 continue  # held for review: not yet a revision
             node = self.ctx.read(nid)
@@ -187,7 +212,7 @@ class Store:
         nodes = sorted((n for n in self.ctx._json(*args) if _memory(n["id"])), key=lambda n: n["id"])
         start, results = max(int(cursor or 0), 0), []
         for n in nodes[start:start + limit]:
-            history = self.versions(n["id"])
+            history = self.ctx.history(n["id"])
             if not history:
                 continue  # held for review: not yet a revision, same as recall
             head = history[-1]
@@ -208,8 +233,10 @@ class Store:
             r: dict[str, Any] = {"outcome": "rejected", "reason": reason, "detail": detail}
             return {"receipt": {**r, "ignored": ignored} if ignored else r}
 
-        def ok(outcome: str, nid: str) -> dict[str, Any]:
+        def ok(outcome: str, nid: str, held: bool = False) -> dict[str, Any]:
             receipt: dict[str, Any] = {"outcome": outcome, **({"ignored": ignored} if ignored else {})}
+            if held:  # never bypass the gate: held until a person approves
+                receipt["detail"] = HELD[outcome]
             return {"identifier": nid[len(PREFIX):], "rev": self.head_rev(nid), "receipt": receipt}
 
         body = args.get("body")
@@ -232,10 +259,8 @@ class Store:
             with self.ctx.undo_add_on_error(nid):
                 # The adapter's identifier rule is `uid`, else path; write it so mapping.to_record yields the UUID.
                 self.ctx.patch_frontmatter(nid, {"uid": uid})
-                if self.ctx.review_on():  # never bypass the gate: held until a person approves
-                    res = ok("created", nid)
-                    res["receipt"]["detail"] = "held for review; lookup returns unavailable until approved"
-                    return res
+                if self.ctx.review_on():
+                    return ok("created", nid, held=True)
                 self.ctx.publish(nid, "omp runtime: create")
                 return ok("created", nid)
 
@@ -244,22 +269,25 @@ class Store:
             return rejected("unknown_identifier", str(ident))
         if not isinstance(sup, list) or not all(isinstance(s, str) for s in sup):
             return rejected("invalid", "supersedes must be a list of revs")
-        history = self.versions(nid)
-        known = {str(v["version"]) for v in history}
-        if not set(sup) <= known:
-            return rejected("invalid", f"supersedes names no revision of {ident}: {sorted(set(sup) - known)}")
-        head = str(history[-1]["version"])
-        if head not in sup:
-            return rejected("stale", f"current rev is {head}")
-        # Read + merge: `ctx update --body` replaces the whole body, which is what a revision
-        # means here; title and tags are carried over unless the request names them, and an
-        # empty read aborts rather than writing over a node we could not see.
-        cur = self.ctx.read(nid)
-        if not cur.frontmatter:
-            return rejected("invalid", "could not read the current revision; nothing written")
-        self.ctx.update(nid, body=body, title=title, tags=tags)
-        return ok("updated", nid)
-
+        # Held across read-head, check and write, so two omp-ctx revises of one rev cannot both
+        # land. ctx's own vault lock cannot be held here: `ctx update` takes it itself and it is
+        # not re-entrant. So a writer that is not omp-ctx can still slip in (see capabilities).
+        with self.ctx.bridge_lock():
+            history = self.ctx.history(nid)
+            known = {str(v["version"]) for v in history}
+            if not set(sup) <= known:
+                return rejected("invalid", f"supersedes names no revision of {ident}: {sorted(set(sup) - known)}")
+            head = str(history[-1]["version"])
+            if head not in sup:
+                return rejected("stale", f"current rev is {head}")
+            # Read + merge: `ctx update --body` replaces the whole body, which is what a revision
+            # means here; title and tags are carried over unless the request names them, and an
+            # empty read aborts rather than writing over a node we could not see.
+            cur = self.ctx.read(nid)
+            if not cur.frontmatter:
+                return rejected("invalid", "could not read the current revision; nothing written")
+            self.ctx.update(nid, body=body, title=title, tags=tags)  # publishes unless review is on
+            return ok("updated", nid, held=self.ctx.review_on())
 
 def call(store: Store, name: str, args: dict[str, Any]) -> Any:
     if name == "remember":
@@ -282,7 +310,8 @@ def handle(store: Store, msg: Any) -> dict[str, Any] | None:
     if mid is None:  # notification (e.g. notifications/initialized)
         return None
     if method == "initialize":
-        result: Any = {"protocolVersion": msg.get("params", {}).get("protocolVersion", PROTOCOL),
+        asked = (msg.get("params") or {}).get("protocolVersion")
+        result: Any = {"protocolVersion": asked if asked in PROTOCOLS else PROTOCOLS[0],
                        "capabilities": {"tools": {}},
                        "serverInfo": {"name": "omp-ctx-runtime", "version": "0.1.0"},
                        "instructions": "OMP runtime capability declaration (RUNTIME.md 4.7): "

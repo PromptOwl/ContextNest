@@ -2,14 +2,16 @@
 """The runtime MCP server's Store and the `Ctx` writes it relies on, against throwaway vaults."""
 
 import json
+import os
 import subprocess
 import sys
 import threading
+import time
 
 import pytest
 from conftest import node_ids, run_ctx
 
-from omp_ctx import manifest
+from omp_ctx import ctxcli, manifest
 from omp_ctx.ctxcli import Ctx, CtxError, split_document
 from omp_ctx.runtime_mcp import MAX_REQUEST, Store, call, handle
 
@@ -140,3 +142,115 @@ def test_origin_is_one_file_ctx_ignores(make_vault):
     assert json.loads(run_ctx(v, "validate", "--json"))["valid"] is True
     run_ctx(v, "index")
     assert ".omp" not in (v / "context.yaml").read_text() and node_ids(v) == ["nodes/a"]
+
+
+def test_history_tells_no_history_from_a_failure(make_vault):
+    v = make_vault(review="on")
+    run_ctx(v, "add", "nodes/held", "--body", "x")
+    assert Ctx(v).history("nodes/held") == []  # never published: ctx says so, exit 0
+    with pytest.raises(CtxError, match="not found"):
+        Ctx(v).history("nodes/nope")
+
+
+@pytest.mark.parametrize("asked,answered", [("2025-03-26", "2025-03-26"), ("1999-01-01", "2025-11-25"), (None, "2025-11-25")])
+def test_initialize_negotiates_the_protocol_version(make_vault, asked, answered):
+    params = {"protocolVersion": asked} if asked else {}
+    out = handle(Store(make_vault()), {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params})
+    assert out["result"]["protocolVersion"] == answered
+
+
+def test_revise_with_review_on_reports_held(make_vault):
+    v = make_vault()
+    store = Store(v)
+    made = call(store, "remember", {"body": "first"})
+    run_ctx(v, "config", "set", "review", "on")
+    out = call(store, "remember", {"identifier": made["identifier"], "supersedes": [made["rev"]], "body": "second"})
+    assert out["rev"] == made["rev"] and out["receipt"]["outcome"] == "updated"
+    assert out["receipt"]["detail"].startswith("held for review")
+    assert call(store, "lookup", {"identifier": made["identifier"]})["results"][0]["memory"]["body"].strip() == "first"
+
+
+def test_concurrent_revises_of_one_rev_one_wins(make_vault):
+    v = make_vault()
+    made = call(Store(v), "remember", {"body": "first"})
+    gate, outs = threading.Barrier(2), []
+
+    def revise(body):
+        store = Store(v)  # its own Ctx, as a second omp-ctx process would have
+        gate.wait()
+        outs.append(call(store, "remember", {"identifier": made["identifier"], "supersedes": [made["rev"]], "body": body}))
+
+    threads = [threading.Thread(target=revise, args=(b,)) for b in ("from A", "from B")]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    receipts = sorted((o["receipt"]["outcome"], o["receipt"].get("reason")) for o in outs)
+    assert receipts == [("rejected", "stale"), ("updated", None)]
+    winner = next(o for o in outs if o["receipt"]["outcome"] == "updated")
+    assert next(o for o in outs if o is not winner)["receipt"]["detail"] == f"current rev is {winner['rev']}"
+    run_ctx(v, "verify")
+
+
+def _age(path, seconds=120):
+    old = time.time() - seconds
+    os.utime(path, (old, old))
+
+
+def test_stale_lock_is_stolen_by_one_waiter_only(make_vault):
+    v = make_vault()
+    lock, claims = v / ".versions" / ".lock", v / ".omp" / "steal"
+    lock.mkdir()
+    (lock / "owner").write_text("dead-holder")
+    _age(lock)
+    inside, overlaps, done = [0], [], []
+
+    def writer():
+        with ctxcli.dir_lock(lock, claims):
+            inside[0] += 1
+            overlaps.append(inside[0])
+            time.sleep(0.05)
+            inside[0] -= 1
+        done.append(1)
+
+    threads = [threading.Thread(target=writer) for _ in range(8)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    assert len(done) == 8 and set(overlaps) == {1} and not lock.exists()
+    assert [p.name for p in claims.iterdir()] == ["lock-tdead-holder"]
+    run_ctx(v, "verify")
+
+
+def test_a_late_stealer_cannot_remove_the_next_live_lock(make_vault, monkeypatch):
+    """A and B both saw the stale lock. A steals it and takes a fresh one; B's steal comes late."""
+    v = make_vault()
+    lock, claims = v / ".omp" / "write.lock", v / ".omp" / "steal"
+    lock.mkdir(parents=True)
+    (lock / "owner").write_text("dead")
+    _age(lock)
+    ctxcli._steal(lock, claims)  # A
+    assert not lock.exists()
+    lock.mkdir()
+    (lock / "owner").write_text("a-live")  # A holds the lock now
+    seen = iter(["tdead"])  # B's view: the generation it judged stale
+    real = ctxcli._generation
+    monkeypatch.setattr(ctxcli, "_generation", lambda p: next(seen, None) or real(p))
+    monkeypatch.setattr(ctxcli.time, "time", lambda: os.stat(lock).st_mtime + 120)  # and stale
+    ctxcli._steal(lock, claims)  # B
+    assert (lock / "owner").read_text() == "a-live"
+
+
+def test_lookup_lists_the_vault_only_for_a_reference_it_cannot_stat(make_vault, monkeypatch):
+    v = make_vault()
+    store = Store(v)
+    run_ctx(v, "add", "nodes/team/other", "--body", "x")
+    linked = call(store, "remember", {"body": "see [[nodes/team/other]] and [[team/other]]"})["identifier"]
+    dangling = call(store, "remember", {"body": "see [[nodes/team/Other]] and [[nowhere]]"})["identifier"]
+    lists = []
+    real = store.ctx.list_nodes
+    monkeypatch.setattr(store.ctx, "list_nodes", lambda *a: lists.append(1) or real(*a))
+    assert "links" not in call(store, "lookup", {"identifier": linked})["results"][0]["memory"] and lists == []
+    links = call(store, "lookup", {"identifier": dangling})["results"][0]["memory"]["links"]
+    assert links == [{"target": "nowhere", "dangling": True}] and lists == [1]  # Other: a wiki link, case-free
