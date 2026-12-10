@@ -1,0 +1,11 @@
+{
+  "identifier": "MEMORY.md",
+  "media_type": "text/markdown",
+  "body": "A record in the thin shape of issue I-21: no created_at, metadata under attributes.",
+  "attributes": { "source": "https://example.com/notes", "retrieved": "2026-10-22" },
+  "path": "MEMORY.md",
+  "title": "Notes",
+  "tags": ["Notes"],
+  "version": 1,
+  "links": []
+}

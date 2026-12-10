@@ -1,0 +1,31 @@
+{
+  "protocol_version": "0.6",
+  "runtime": {
+    "calls": {
+      "remember": true,
+      "recall": true,
+      "lookup": true,
+      "forget": false,
+      "observe": false,
+      "decorate": false,
+      "list": true
+    },
+    "extensions": [
+      "list"
+    ],
+    "bindings": [
+      "tools"
+    ],
+    "system_fields": "ignore",
+    "recall": {
+      "shape": false,
+      "extra_parameters": [],
+      "risk_assessed": false
+    },
+    "remember": {
+      "extra_parameters": [],
+      "stale_check": "atomic among omp-ctx writers on this vault only; not against other ctx writers until ctx has compare-and-swap"
+    },
+    "async_remember": false
+  }
+}

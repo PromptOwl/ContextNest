@@ -1,0 +1,44 @@
+name: OMP bridge
+
+# integrations/omp/ is a Python bridge outside the pnpm workspace, so ci.yml does not cover it.
+# Its suites run in the folder's own pinned Docker image (ctx from npm with a lockfile, Python
+# deps hash-pinned), exactly as a developer runs them.
+on:
+  push:
+    branches: [main, development]
+    paths:
+      - "integrations/omp/**"
+      - ".github/workflows/omp-bridge.yml"
+  pull_request:
+    branches: [main, development]
+    paths:
+      - "integrations/omp/**"
+      - ".github/workflows/omp-bridge.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: omp-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: pytest suite + live MCP test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: integrations/omp
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # The conformance-kit tests skip without OMP_CONFORMANCE_KIT; everything else runs.
+      - name: Test suite (no conformance kit)
+        run: sh docker/run-tests.sh
+
+      - name: Live runtime test (official mcp client over stdio)
+        run: sh scripts/run-live-test.sh
