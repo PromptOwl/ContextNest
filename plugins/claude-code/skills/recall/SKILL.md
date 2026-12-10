@@ -1,23 +1,15 @@
 ---
 name: recall
-description: Deeply retrieve Context Nest vault context for a topic and answer with citations. Use when you need the full graph of related vault knowledge beyond a quick search of the notes.
-requirements:
-  - Bash
-  - Read
+description: Deeply retrieve Context Nest notes for a topic and answer with citations. Use when you need the full graph of related notes beyond a quick search.
 ---
 
-<!-- BEGIN SHARED -->
-Deeply retrieve context from the **Context Nest** vault for the topic in `$ARGUMENTS` and answer with citations. Use the Bash tool to run `ctx`.
+Deeply retrieve context from the user's **Context Nest** notes for the topic in `$ARGUMENTS` and answer with citations. Use the tools of the `contextnest` MCP server this plugin declares.
 
 ## Steps
 
-1. **Choose the vault.** Run `ctx vault list --json` first. If a vault is pinned *and its alias is in that list*, use it (`--vault <alias>`). If a pinned alias is **not** listed, the pin is stale — ignore it and pick the vault(s) whose `description` matches `$ARGUMENTS`. If no vault is pinned, likewise pick by `description`.
+1. **Choose the nest.** Call `nest_index`. Pick the nest whose name fits `$ARGUMENTS`; if none clearly fits, work across all nests (leave `nest` out).
+2. **Find seeds.** Call `context_search` with `$ARGUMENTS`. Note the ids and tags of the best hits.
+3. **Load deeply.** Call `context_query` with a tag selector built from those tags (`#a | #b`, `+` to AND, `-` to exclude) and `hops: 3`. If results are thin, widen the selector or call `context_get` on individual hits.
+4. **Answer.** Summarize what the notes say about `$ARGUMENTS`, citing each point as `nest:id`. End with a one-line list of the node ids used. If the notes have nothing on the topic, say so directly.
 
-2. **Build a selector.** Run `ctx search "$ARGUMENTS" --json` for seed node ids, map ids → tags via `ctx list --json`, and form a tag selector (`#a | #b`, `+` to AND, `-` to exclude).
-
-3. **Load deeply.** Run `ctx query "<selector>" --hops 3 --json` (add `--vault <alias>` when chosen) to pull the documents and their related nodes. Widen the selector or `ctx read <id>` individual nodes if results are thin.
-
-4. **Answer.** Summarize what the vault says about `$ARGUMENTS`, citing each point as `vault:id`. End with a one-line list of the node ids used. If the vault has nothing on the topic, say so directly.
-
-This is a read-only recall — do not modify the vault.
-<!-- END SHARED -->
+This is read-only. Do not create or change anything.
