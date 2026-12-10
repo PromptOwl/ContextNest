@@ -578,17 +578,36 @@ const RULE_KEY_LINE = /^(structure|folders|templates)\s*:/;
  * that is not a vault, and any rewrite it cannot prove leaves the rest of the
  * file meaning exactly what it meant.
  *
+ * A host that knows a folder is a nest (an older or imported one with no
+ * `.context/config.yaml`) passes `options.name`: the folder then first gets a
+ * minimal config, `version: 1` and that name. Only the file — the folder
+ * layout is left as it was. Without a name, a missing config is refused.
+ *
  * Textual, like `setReviewMode`: `writeConfig` round-trips through the Zod
  * schema, which strips unknown keys and every comment. Only the top-level
  * rule blocks are replaced; every other line keeps its own bytes and line
  * ending, and a BOM stays.
  */
-export async function setStructure(storage: NestStorage, rules: StructureConfig): Promise<void> {
+export async function setStructure(
+  storage: NestStorage,
+  rules: StructureConfig,
+  options: { name?: string } = {},
+): Promise<void> {
   compileStructure(rules);
-  if (!(await storage.readConfig())) {
-    throw new ConfigError(`No .context/config.yaml at ${storage.root} — not a Context Nest vault.`);
+  const name = options.name?.trim();
+  const notVault = () => new ConfigError(`No .context/config.yaml at ${storage.root} — not a Context Nest vault.`);
+  if (!name) {
+    if (!(await storage.readConfig())) throw notVault();
+    await withVaultLock(storage.root, () => writeStructure(storage, rules));
+    return;
   }
-  await withVaultLock(storage.root, () => writeStructure(storage, rules));
+  // Checked before the lock: taking it creates `.versions/` under the root.
+  const isDir = await stat(storage.root).then((s) => s.isDirectory(), () => false);
+  if (!isDir) throw notVault();
+  await withVaultLock(storage.root, async () => {
+    if (!(await storage.readConfig())) await storage.writeConfig({ version: 1, name });
+    await writeStructure(storage, rules);
+  });
 }
 
 /** Split keeping each line's terminator, so untouched lines go back byte-for-byte. */

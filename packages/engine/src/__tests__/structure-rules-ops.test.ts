@@ -870,6 +870,40 @@ describe("setStructure", () => {
     expect(cfg.review).toBe("on");
   });
 
+  it("a vault folder with no config.yaml gets one, named as asked, with the rules in it", async () => {
+    await rm(join(dir, ".context", "config.yaml"));
+    await setStructure(storage, RULES, { name: "Older Nest" });
+    const cfg = (await storage.readConfig())!;
+    expect(cfg.version).toBe(1);
+    expect(cfg.name).toBe("Older Nest");
+    expect(cfg.structure).toEqual(RULES.structure);
+    expect(Object.keys(cfg.folders ?? {})).toContain("clients/{client}");
+  });
+
+  it("with no name given, a missing config.yaml is refused and not created", async () => {
+    const path = join(dir, ".context", "config.yaml");
+    await rm(path);
+    await expect(setStructure(storage, RULES)).rejects.toMatchObject({ code: "CONFIG_ERROR" });
+    await expect(access(path)).rejects.toThrow();
+  });
+
+  it("refuses a folder that does not exist, even with a name, creating nothing", async () => {
+    const missing = join(dir, "no-such-vault");
+    await expect(setStructure(new NestStorage(missing), RULES, { name: "X" })).rejects.toMatchObject({
+      code: "CONFIG_ERROR",
+    });
+    await expect(access(missing)).rejects.toThrow();
+  });
+
+  it("refuses invalid rules on a vault with no config.yaml, creating nothing", async () => {
+    const path = join(dir, ".context", "config.yaml");
+    await rm(path);
+    await expect(setStructure(storage, { folders: { d: { file_name: "/(a+)+/" } } }, { name: "X" })).rejects.toMatchObject({
+      code: "CONFIG_ERROR",
+    });
+    await expect(access(path)).rejects.toThrow();
+  });
+
   it("preserves CRLF line endings", async () => {
     await writeFile(join(dir, ".context", "config.yaml"), CONFIG.replace(/\n/g, "\r\n"), "utf-8");
     await setStructure(storage, RULES);
