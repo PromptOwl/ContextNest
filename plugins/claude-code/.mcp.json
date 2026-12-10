@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "contextnest": {
+      "type": "http",
+      "url": "https://nest.promptowl.ai/mcp",
+      "description": "Context Nest: your team's versioned notes at nest.promptowl.ai. Sign in with /mcp."
+    }
+  }
+}
