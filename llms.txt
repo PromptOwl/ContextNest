@@ -1,9 +1,8 @@
 # Context Nest
 
-A structured second brain for AI agents. Same instinct as the Obsidian-brain
-pattern, but with typed graph structure, ~100x cheaper queries (~500 tokens
-vs 50k), a sharing path (PromptOwl marketplace), and governed change
-history when you need it.
+Versioned, reviewed knowledge for AI agents. Same instinct as the Obsidian-brain
+pattern, but with typed graph structure, pre-digested summaries, and governed
+change history when you need it.
 
 Works the same for a solo developer, a team, or an enterprise — one CLI,
 one file format, one vault.
