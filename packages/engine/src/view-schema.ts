@@ -158,12 +158,18 @@ const dataSelectSchema = z
 
 /**
  * One of the two `data` arms, chosen by `select`: a block that names `select`
- * is task-bound and may carry nothing of the binding arm, and the reverse.
+ * is task-bound and may carry nothing of the binding arm, and the reverse. A
+ * real union, so a JSON Schema of the view (MCP tool inputs) shows both arms;
+ * a refusal reports the issues of the arm the block chose, not the union's.
  */
-const dataSchema = z.custom<unknown>().superRefine((value, ctx) => {
-  const isSelect = typeof value === "object" && value !== null && "select" in value;
-  const parsed = (isSelect ? dataSelectSchema : dataBindingSchema).safeParse(value);
-  if (!parsed.success) for (const issue of parsed.error.issues) ctx.addIssue(issue);
+const dataSchema = z.union([dataSelectSchema, dataBindingSchema], {
+  errorMap: (issue, ctx) => {
+    if (issue.code !== z.ZodIssueCode.invalid_union) return { message: ctx.defaultError };
+    const value = ctx.data as unknown;
+    const isSelect = typeof value === "object" && value !== null && "select" in value;
+    const arm = issue.unionErrors[isSelect ? 0 : 1];
+    return { message: arm ? arm.issues.map((i) => i.message).join("; ") : ctx.defaultError };
+  },
 });
 
 const blockRef = z.string().regex(BLOCK_ID_PATTERN, "must name a block id");
@@ -204,8 +210,18 @@ export function blockKind(block: Record<string, unknown>): (typeof VIEW_BLOCK_KI
     : null;
 }
 
+// Each kind is a declared (optional) property, so a JSON Schema of the view
+// (MCP tool inputs) shows every kind's shape; the refinement below keeps the
+// one-kind rule.
+const kindProperties = Object.fromEntries(
+  VIEW_BLOCK_KINDS.map((k) => [k, KIND_SCHEMAS[k].optional()]),
+) as z.ZodRawShape;
+
 const blockSchema = z
-  .object({ id: z.string().regex(BLOCK_ID_PATTERN, "block id must start with a letter (letters, digits, _ or -)").optional() })
+  .object({
+    id: z.string().regex(BLOCK_ID_PATTERN, "block id must start with a letter (letters, digits, _ or -)").optional(),
+    ...kindProperties,
+  })
   .catchall(z.unknown())
   .superRefine((block, ctx) => {
     const kind = blockKind(block);
@@ -217,13 +233,6 @@ const blockSchema = z
           `a block declares exactly one kind (one of ${VIEW_BLOCK_KINDS.join(", ")}), ` +
           `got ${keys.length ? keys.map((k) => JSON.stringify(k)).join(", ") : "none"} (§13 rule 32)`,
       });
-      return;
-    }
-    const parsed = KIND_SCHEMAS[kind].safeParse(block[kind]);
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        ctx.addIssue({ ...issue, path: [kind, ...issue.path] });
-      }
     }
   });
 
