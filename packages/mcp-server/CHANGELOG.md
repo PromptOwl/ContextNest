@@ -1,5 +1,11 @@
 # @promptowl/contextnest-mcp-server
 
+## 2.16.1
+
+### Patch Changes
+
+- The README now uses the permanent PromptOwl Community Discord invite and no longer makes claims the MCP server does not support. The server is built against engine 3.8.0.
+
 ## 2.16.0
 
 ### Minor Changes

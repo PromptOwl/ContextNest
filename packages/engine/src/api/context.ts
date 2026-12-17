@@ -75,6 +75,13 @@ export interface OperationContext {
    */
   readonly deferSeal?: boolean;
   /**
+   * `true`: the host already holds `withVaultLock(storage.root)` around this
+   * call, so mutating operations run without taking it. A host batching many
+   * writes (with `deferSeal`) takes the lock once and runs the writes inside
+   * it. On the context, never in an input: only the holder may say so.
+   */
+  readonly vaultLockHeld?: boolean;
+  /**
    * `true`: this caller may see who edited documents, so `context_get` (and
    * `context_list` with `include_last_edit`) serve `last_edit` — the human
    * and agent behind the latest edit (spec §9.5). Default off: the engine is

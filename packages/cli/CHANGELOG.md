@@ -1,5 +1,11 @@
 # @promptowl/contextnest-cli
 
+## 3.7.2
+
+### Patch Changes
+
+- The footer of the page `ctx read --html` renders (`packages/cli/src/render-html.ts`) now links to the permanent PromptOwl Community Discord invite. The README uses the same invite and no longer makes claims the CLI does not support.
+
 ## 3.7.1
 
 ### Patch Changes

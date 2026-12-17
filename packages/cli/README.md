@@ -4,7 +4,7 @@
 
 **Governed context, not memory** — typed, versioned, hash-chained.
 
-**by [PromptOwl](https://promptowl.ai)** | [Website](https://promptowl.ai) | [Whitepaper](https://promptowl.ai/resources/contextnest-whitepaper/) | [Specification](https://github.com/PromptOwl/context-nest-spec) | [Discord](https://discord.gg/fxcSQ5gq)
+**by [PromptOwl](https://promptowl.ai)** | [Website](https://promptowl.ai) | [Whitepaper](https://promptowl.ai/resources/contextnest-whitepaper/) | [Specification](https://github.com/PromptOwl/context-nest-spec) | [Discord](https://discord.gg/NQgWBZnEVj)
 
 [![npm](https://img.shields.io/npm/v/@promptowl/contextnest-cli.svg)](https://www.npmjs.com/package/@promptowl/contextnest-cli) [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](https://www.gnu.org/licenses/agpl-3.0) [![SOC 2 Type 2](https://img.shields.io/badge/SOC%202-Type%202-green.svg)](https://promptowl.ai)
 
@@ -420,7 +420,7 @@ Four ways into the same vault — same file format, same governed history:
 - [Context Nest Specification](https://github.com/PromptOwl/context-nest-spec)
 - [Whitepaper](https://promptowl.ai/resources/contextnest-whitepaper/)
 - [PromptOwl](https://promptowl.ai)
-- [Discord](https://discord.gg/fxcSQ5gq)
+- [Discord](https://discord.gg/NQgWBZnEVj)
 
 ## License
 
