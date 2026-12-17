@@ -11,7 +11,8 @@ import { DEFAULT_ALIAS, DEFAULT_SERVER, DEFAULT_STARTER } from "../../packages/c
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf-8");
 const firstRun = read("../../packages/cli/src/first-run.ts");
 const SETUPS = {
-  "claude-code /contextnest:setup": read("../claude-code/commands/setup.md"),
+  // The Claude Code plugin (directory edition, 0.10.0) signs in to the declared MCP
+  // server instead of running the CLI first run, so it is not compared here.
   "contextnest-setup skill": read("../shared/skills/contextnest-setup/SKILL.md"),
 };
 

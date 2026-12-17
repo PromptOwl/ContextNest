@@ -51,28 +51,26 @@ describe("agent + skill frontmatter", () => {
     "skills/recall/SKILL.md",
   ];
 
-  it.each(files)("%s has name/description frontmatter and a filled SHARED block", (rel) => {
+  it.each(files)("%s has name/description frontmatter and a body", (rel) => {
     const text = read(join(plugin, rel));
     const fm = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
     expect(fm, "frontmatter present").toBeTruthy();
     const block = fm![1];
     expect(block).toMatch(/\bname:\s*\S+/);
     expect(block).toMatch(/\bdescription:\s*\S+/);
-    // SHARED region exists and is non-empty after sync.
-    const shared = text.match(/<!-- BEGIN SHARED -->\r?\n([\s\S]*?)\r?\n<!-- END SHARED -->/);
-    expect(shared, "SHARED markers present").toBeTruthy();
-    expect(shared![1].trim().length).toBeGreaterThan(50);
+    expect(text.slice(fm![0].length).trim().length).toBeGreaterThan(200);
   });
 });
 
-describe("dispatched agents run in the background", () => {
-  // If these lose `background: true`, the dispatch runs inline and delays the
-  // user's next request instead of overlapping it.
+describe("agents declare no background key", () => {
+  // The Claude plugin directory refuses frontmatter keys outside its allowed list
+  // for an organization that is not Verified (scan of 2026-12-04), so the
+  // capture and curator agents run in the foreground in this edition.
   it.each(["agents/contextnest-capture.md", "agents/contextnest-curator.md"])(
-    "%s declares background: true",
+    "%s has no background key",
     (rel) => {
       const fm = read(join(plugin, rel)).match(/^---\r?\n([\s\S]*?)\r?\n---/)![1];
-      expect(fm).toMatch(/^background:\s*true\s*$/m);
+      expect(fm).not.toMatch(/^background:/m);
     },
   );
 
@@ -176,13 +174,50 @@ describe("hookless Claude plugin", () => {
 // a README example. https://claude.com/docs/plugins/pre-submission-checklist.md
 describe("directory submission", () => {
   const cli = "@promptowl/contextnest-cli";
-  const pin = readJson(join(plugin, "package.json")).dependencies[cli];
   const shipped = execFileSync("git", ["ls-files", "plugins/claude-code"], { cwd: repo, encoding: "utf-8" })
     .split("\n")
     .filter((f) => f && !f.endsWith(".png") && !f.endsWith("CHANGELOG.md") && !f.endsWith("package-lock.json"));
 
-  it.each(["bin/ctx", "bin/ctx.cmd"])("%s falls back to npx at the exact pinned version", (rel) => {
-    expect(read(join(plugin, rel))).toContain(`npx -y ${cli}@${pin} `);
+  // What a plugin from an organization that is not Verified may ship (directory scan, 2026-12-04):
+  // Markdown, JSON and PNG only; no bin/, no package.json or lockfile; no allowed-tools;
+  // frontmatter and manifest keys the directory accepts.
+  it("ships only Markdown, JSON and PNG files, with no bin/ and no package files", () => {
+    expect(shipped.filter((f) => !/\.(md|json)$/.test(f))).toEqual([]);
+    expect(shipped.filter((f) => /(^|\/)(bin\/|package\.json$|package-lock\.json$|pnpm-lock|yarn\.lock)/.test(f))).toEqual([]);
+  });
+
+  // Directory edition 0.10.0 is MCP-based: one declared remote https server, and no
+  // shipped prompt drives the ctx CLI (the README only suggests installing it).
+  it("declares exactly one remote https MCP server with directory-allowed fields", () => {
+    const manifest = readJson(join(plugin, ".claude-plugin", "plugin.json"));
+    expect(manifest.mcpServers).toBe("./.mcp.json");
+    const mcp = readJson(join(plugin, ".mcp.json"));
+    expect(Object.keys(mcp)).toEqual(["mcpServers"]);
+    const servers = Object.entries(mcp.mcpServers) as [string, Record<string, unknown>][];
+    expect(servers.map(([n]) => n)).toEqual(["contextnest"]);
+    const s = servers[0][1];
+    expect(s.type).toBe("http");
+    expect(String(s.url)).toBe("https://nest.promptowl.ai/mcp");
+    const allowed = ["type", "url", "headers", "timeout", "alwaysLoad", "oauth", "name", "title", "displayName", "description"];
+    expect(Object.keys(s).filter((k) => !allowed.includes(k))).toEqual([]);
+  });
+
+  it("no skill, agent or command drives the ctx CLI", () => {
+    const prompts = shipped.filter((f) => /\/(agents|commands|skills)\//.test(f));
+    const runsCtx = prompts.filter((f) => /`ctx (vault|add|update|read|list|query|init|login|publish|review)\b/.test(read(join(repo, f))));
+    expect(runsCtx).toEqual([]);
+  });
+
+  it("tells nobody to add an MCP server the plugin does not declare", () => {
+    expect(shipped.filter((f) => /claude mcp add|MCP server on its own/.test(read(join(repo, f))))).toEqual([]);
+  });
+
+  it("pre-approves no tools and uses no frontmatter key the directory refuses", () => {
+    const md = shipped.filter((f) => f.endsWith(".md") && !/(README|CHANGELOG)\.md$/.test(f));
+    const fm = (t: string) => (t.match(/^---\n([\s\S]*?)\n---/) ?? ["", ""])[1];
+    expect(md.filter((f) => /^(allowed-tools|allowedTools|requirements|background):/m.test(fm(read(join(repo, f)))))).toEqual([]);
+    const manifest = readJson(join(plugin, ".claude-plugin", "plugin.json"));
+    expect(Object.keys(manifest).filter((k) => ["\$schema", "displayName"].includes(k))).toEqual([]);
   });
 
   it("no shipped file names an unpinned npx launch of the CLI", () => {
@@ -208,7 +243,7 @@ describe("directory submission", () => {
     const readme = read(join(plugin, "README.md"));
     const install = "/plugin install contextnest --marketplace promptowl/contextnest";
     expect(readme.indexOf(install)).toBeGreaterThan(-1);
-    expect(readme.indexOf(install)).toBeLessThan(readme.indexOf("## Setup"));
+    expect(readme.indexOf(install)).toBeLessThan(readme.indexOf("## How it connects"));
     expect(readme).not.toMatch(/\]\(\.\.?\//);
   });
 
@@ -227,8 +262,8 @@ describe("directory submission", () => {
 
   it("the README says what the plugin runs and sends", () => {
     const readme = read(join(plugin, "README.md"));
-    expect(readme).toContain("## What this plugin runs and sends");
-    expect(readme).toContain("api.promptowl.ai");
-    expect(readme).toContain("registry.npmjs.org");
+    expect(readme).toContain("## What it sends");
+    expect(readme).toContain("https://nest.promptowl.ai/mcp");
+    expect(readme).toContain("## What runs on its own");
   });
 });

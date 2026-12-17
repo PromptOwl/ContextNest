@@ -1,12 +1,25 @@
 {
-  "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "contextnest",
-  "displayName": "Context Nest",
-  "version": "0.9.1",
-  "description": "A shared, governed brain for Claude Code. Claude checks your team's versioned notes when a question needs them and updates them when you correct something.",
-  "author": { "name": "PromptOwl" },
+  "version": "0.10.2",
+  "description": "A shared, governed brain for Claude Code. Claude checks your team's versioned notes at nest.promptowl.ai when a question needs them and updates them when you correct something.",
+  "author": {
+    "name": "PromptOwl"
+  },
   "homepage": "https://promptowl.ai/contextnest",
+  "privacyPolicyUrl": "https://promptowl.ai/privacy-policy",
   "repository": "https://github.com/promptowl/contextnest",
   "license": "AGPL-3.0",
-  "keywords": ["context", "context-layer", "knowledge-base", "team-knowledge", "agent-memory", "memory", "rag", "governance", "markdown", "contextnest"]
+  "keywords": [
+    "context",
+    "context-layer",
+    "knowledge-base",
+    "team-knowledge",
+    "agent-memory",
+    "memory",
+    "rag",
+    "governance",
+    "markdown",
+    "contextnest"
+  ],
+  "mcpServers": "./.mcp.json"
 }

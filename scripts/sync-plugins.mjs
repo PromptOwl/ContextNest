@@ -45,17 +45,9 @@ const SKILLS = {
 const BEGIN = "<!-- BEGIN SHARED -->";
 const END = "<!-- END SHARED -->";
 
-/** What the sync writes: the Claude Code copy, and the skills in the shared root. */
+/** What the sync writes: the skills in the shared root. The Claude Code plugin is
+ *  MCP-based since 0.10.0 (directory edition) and keeps its own prompts. */
 const TARGETS = [
-  {
-    plugin: "claude-code",
-    prompts: [
-      { file: "agents/contextnest-retriever.md", prompt: "retriever" },
-      { file: "agents/contextnest-capture.md", prompt: "capture" },
-      { file: "agents/contextnest-curator.md", prompt: "curate" },
-      { file: "skills/recall/SKILL.md", prompt: "recall" },
-    ],
-  },
   {
     // Every other agent reads this directory in place. Do not add a target per agent.
     plugin: "shared",
@@ -121,23 +113,6 @@ for (const target of TARGETS) {
   }
 }
 
-// The Claude Code plugin ships the CLI as a pinned npm dependency that Claude
-// Code installs with it, so the pin must be exact and match the lockfile.
-// sync can't fix this one (it needs the registry), so it fails both modes.
-{
-  const dir = join(ROOT, "plugins", "claude-code");
-  const cli = "@promptowl/contextnest-cli";
-  const pin = JSON.parse(read(join(dir, "package.json"))).dependencies?.[cli];
-  const lock = existsSync(join(dir, "package-lock.json")) ? JSON.parse(read(join(dir, "package-lock.json"))) : {};
-  const locked = lock.packages?.[`node_modules/${cli}`]?.version;
-  if (!/^\d+\.\d+\.\d+$/.test(pin ?? "") || locked !== pin || lock.packages?.[""]?.dependencies?.[cli] !== pin) {
-    console.error(
-      `plugins/claude-code pins ${cli} at ${pin ?? "(none)"} but package-lock.json has ${locked ?? "(none)"}. ` +
-        "Pin an exact version, then run `npm install --package-lock-only --ignore-scripts` in plugins/claude-code.",
-    );
-    process.exit(1);
-  }
-}
 
 if (CHECK) {
   if (drift.length) {
