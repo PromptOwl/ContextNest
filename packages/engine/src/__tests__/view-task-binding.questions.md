@@ -25,3 +25,15 @@ The full list, with the Community rows, is in contextnest-community `test/tracke
 
 - `packages/engine/package-lock.json` is stale (v0.4.1, with pnpm paths), and `npm ci --ignore-scripts` fails on it with `Cannot read properties of null (reading 'edgesOut')`.
 - The red run used `pnpm@9 install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted` at the repo root, into the `t0-engine-nm` volume.
+
+## Answers applied (PRD v3.1, 2026-12-17)
+
+- QE1 confirmed: names stay `IF-n` and `EX-n engine:`.
+- QE2 applied: new test `IF-0` imports `VIEW_TASK_FIELDS` from the engine entry (`src/index.ts`) and compares it with the inlined copy. Community `core.test.ts` EX-1 now checks that `core.VIEW_TASK_FIELDS` is the engine's list.
+- QE3 applied: `IF-3b` adds "16 distinct pass" for a second 16-name set; new `IF-3c` checks that `fields:["id"]` and `fields:["title","id"]` fail, because `id` is not a `TaskField`. A duplicate fails (`IF-3`).
+- QE4 applied: no engine test for `excerpt_truncated`; the file header says so.
+- QE5: the install command and volume are in `red.txt`'s header.
+
+## Round 2
+
+- None for the engine.

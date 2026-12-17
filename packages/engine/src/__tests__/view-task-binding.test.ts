@@ -13,6 +13,11 @@
  *   - `columns`, `rank_key` and `rank` without `board` fail validation;
  *   - mixing the two `data` arms fails.
  *
+ * `excerpt` bringing `excerpt_truncated` with it is a projection note, tested
+ * in Community (core EX-3, serving EX-3), not here (answers QE4).
+ * `id` is not a TaskField: it is always present, so `fields:["id"]` fails
+ * (answers QE3).
+ *
  * Tests named `EX-n` cover the engine half of that example row (the server
  * half lives in contextnest-community test/tracker0/). Tests named `IF-n`
  * cover a public-interface rule that has no example row of its own.
@@ -27,8 +32,13 @@ import { GraphQueryEngine } from "../graph-query-engine.js";
 import { VersionManager } from "../versioning.js";
 import { createEngineApi, type OperationContext } from "../api/index.js";
 import type { ContextNode, Frontmatter } from "../types.js";
+import * as engine from "../index.js";
 
-/** VIEW_TASK_FIELDS, as the public interfaces list them. */
+/**
+ * VIEW_TASK_FIELDS, as the public interfaces list them. The engine exports
+ * the list and Community imports it (answers QE2); this inlined copy is kept
+ * as an independent check of the exported one (IF-0).
+ */
 const TASK_FIELDS = [
   "title",
   "body",
@@ -75,6 +85,14 @@ function errorsFor(view: unknown): string {
     .join("\n");
 }
 
+describe("Tracker 0 — VIEW_TASK_FIELDS export", () => {
+  it("IF-0 the engine exports VIEW_TASK_FIELDS: title, body, excerpt, status, stage, columns, rank_key, rank, assignee, due, priority, parent, tags, ticket, fields, version, updated_at", () => {
+    const exported = (engine as Record<string, unknown>).VIEW_TASK_FIELDS;
+    expect(Array.isArray(exported), "VIEW_TASK_FIELDS is exported from the engine entry").toBe(true);
+    expect([...(exported as string[])]).toEqual([...TASK_FIELDS]);
+  });
+});
+
 describe("Tracker 0 — data {select} arm: validation", () => {
   it('EX-1 engine: V\'s layout [{id:"t", data:{select:"type:task + #tracker"}}, {id:"h", html:{ref:"nodes/tracker/app", data_from:["t"], write_to:["t"]}}] validates', () => {
     expect(errorsFor(withData({ select: SELECT }))).toBe("");
@@ -120,14 +138,21 @@ describe("Tracker 0 — data {select} arm: validation", () => {
     }
   });
 
-  it("IF-3 fields must be unique", () => {
+  it("IF-3 fields must be unique: a duplicate name fails", () => {
     expect(errorsFor(withData({ select: SELECT, fields: ["title", "due"] }))).toBe("");
     expect(errorsFor(withData({ select: SELECT, fields: ["title", "title"] }))).not.toBe("");
   });
 
   it("IF-3b fields holds at most 16 names: 16 distinct pass, all 17 fail", () => {
     expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: TASK_FIELDS.slice(0, 16) }))).toBe("");
+    expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: TASK_FIELDS.slice(1) }))).toBe("");
     expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: [...TASK_FIELDS] }))).not.toBe("");
+  });
+
+  it('IF-3c id is not a TaskField (it is always present): fields:["id"] and fields:["title","id"] fail', () => {
+    expect(errorsFor(withData({ select: SELECT, fields: ["title"] }))).toBe("");
+    expect(errorsFor(withData({ select: SELECT, fields: ["id"] }))).not.toBe("");
+    expect(errorsFor(withData({ select: SELECT, fields: ["title", "id"] }))).not.toBe("");
   });
 
   it("IF-4 columns, rank_key and rank without board fail validation", () => {

@@ -1,39 +1,61 @@
-# Tracker 0 engine tests, red run (blind test writer), 2026-12-16T22:51Z
-# docker run --rm --user 1000:1000 -e HOME=/tmp -v <worktree>:/app -v t0-engine-nm:/app/node_modules -w /app/packages/engine node:22 /app/node_modules/.bin/vitest run src/__tests__/view-task-binding.test.ts
-# node_modules: pnpm install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted (packages/engine/package-lock.json is stale: npm ci fails with 'Cannot read properties of null (reading edgesOut)')
-# IF-11 (regression: the unchanged binding arm) passes on purpose.
+# Tracker 0 engine tests, red run (blind test writer, round 2: PRD v3.1 answers), 2026-12-17T21:04Z
+# docker run --rm --user 1000:1000 -e HOME=/tmp --memory=2g -e NO_COLOR=1 -v <worktree>:/app -v t0-engine-nm:/app/node_modules -w /app/packages/engine node:22 /app/node_modules/.bin/vitest run src/__tests__/view-task-binding.test.ts --pool=forks --maxWorkers=1
+# node_modules (volume t0-engine-nm): docker run --rm --user 1000:1000 -e HOME=/tmp -v <worktree>:/app -v t0-engine-nm:/app/node_modules -w /app node:22 npx -y pnpm@9 install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted
+# green already: IF-11 (regression: the unchanged binding arm still validates)
+# every other test is red on the missing data {select} arm / list task fields / VIEW_TASK_FIELDS export
 
 
  RUN  v4.1.11 /app/packages/engine
 
- ❯ src/__tests__/view-task-binding.test.ts (25 tests | 24 failed) 135ms
-     × EX-1 engine: V's layout [{id:"t", data:{select:"type:task + #tracker"}}, {id:"h", html:{ref:"nodes/tracker/app", data_from:["t"], write_to:["t"]}}] validates 30ms
-     × EX-4 engine: the layout may set fields:["title","body"] 3ms
-     × EX-6 engine: the layout may set fields:["title","due"] 12ms
-     × EX-7 engine: the select "type:task + #nothing" validates (it parses; it just matches nothing) 5ms
-     × EX-14 engine: the layout may set board:"b-1", and with it columns, rank_key and rank 4ms
-     × EX-17 engine: limit:2 validates 2ms
+ ❯ src/__tests__/view-task-binding.test.ts (27 tests | 26 failed) 47ms
+     × IF-0 the engine exports VIEW_TASK_FIELDS: title, body, excerpt, status, stage, columns, rank_key, rank, assignee, due, priority, parent, tags, ticket, fields, version, updated_at 8ms
+     × EX-1 engine: V's layout [{id:"t", data:{select:"type:task + #tracker"}}, {id:"h", html:{ref:"nodes/tracker/app", data_from:["t"], write_to:["t"]}}] validates 4ms
+     × EX-4 engine: the layout may set fields:["title","body"] 1ms
+     × EX-6 engine: the layout may set fields:["title","due"] 1ms
+     × EX-7 engine: the select "type:task + #nothing" validates (it parses; it just matches nothing) 1ms
+     × EX-14 engine: the layout may set board:"b-1", and with it columns, rank_key and rank 1ms
+     × EX-17 engine: limit:2 validates 1ms
      × EX-18 engine: no limit validates (the server caps it at 500) 1ms
      × IF-1 every VIEW_TASK_FIELDS name is accepted in fields (with board, for the board-only three) 2ms
-     × IF-2 fields is a closed set: an unknown name, a prototype key or a wrong case fails 2ms
-     × IF-3 fields must be unique 1ms
+     × IF-2 fields is a closed set: an unknown name, a prototype key or a wrong case fails 1ms
+     × IF-3 fields must be unique: a duplicate name fails 1ms
      × IF-3b fields holds at most 16 names: 16 distinct pass, all 17 fail 1ms
-     × IF-4 columns, rank_key and rank without board fail validation 1ms
+     × IF-3c id is not a TaskField (it is always present): fields:["id"] and fields:["title","id"] fail 1ms
+     × IF-4 columns, rank_key and rank without board fail validation 3ms
      × IF-5 mixing the two data arms fails 1ms
-     × IF-6 limit is an integer 1..500 6ms
-     × IF-7 board matches /^[A-Za-z0-9_-]{1,128}$/ 6ms
-     × IF-8 the selector is at most 1 KiB and must parse 6ms
+     × IF-6 limit is an integer 1..500 1ms
+     × IF-7 board matches /^[A-Za-z0-9_-]{1,128}$/ 1ms
+     × IF-8 the selector is at most 1 KiB and must parse 1ms
      × IF-9 no URL or credential rides inside a select data block (strict, rule 33) 1ms
-     × IF-10 html write_to may name a select data block (rule 35) 1ms
-     ✓ IF-11 regression: the unchanged binding arm still validates 1ms
-     × IF-12 a select data block round-trips through serialize/parse 12ms
-     × EX-19 engine: a list block {select:"#tracker", fields:["title","assignee","due"]} validates 9ms
-     × IF-13 every ListTaskField name is accepted on a list block 6ms
-     × IF-14 board-only and body fields are not list fields 3ms
-     × EX-82 engine: context_create a view with view:{blocks:[{id:"t", data:{select:"type:task + #tracker", board:"b-1"}}, {id:"h", html:{ref:"nodes/tracker/app", data_from:["t"], write_to:["t"]}}]} is created 12ms
+     × IF-10 html write_to may name a select data block (rule 35) 0ms
+     ✓ IF-11 regression: the unchanged binding arm still validates 0ms
+     × IF-12 a select data block round-trips through serialize/parse 7ms
+     × EX-19 engine: a list block {select:"#tracker", fields:["title","assignee","due"]} validates 1ms
+     × IF-13 every ListTaskField name is accepted on a list block 1ms
+     × IF-14 board-only and body fields are not list fields 0ms
+     × EX-82 engine: context_create a view with view:{blocks:[{id:"t", data:{select:"type:task + #tracker", board:"b-1"}}, {id:"h", html:{ref:"nodes/tracker/app", data_from:["t"], write_to:["t"]}}]} is created 3ms
      × IF-15 context_create takes rank with a board and refuses rank without one 3ms
 
-⎯⎯⎯⎯⎯⎯ Failed Tests 24 ⎯⎯⎯⎯⎯⎯⎯
+⎯⎯⎯⎯⎯⎯ Failed Tests 26 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — VIEW_TASK_FIELDS export > IF-0 the engine exports VIEW_TASK_FIELDS: title, body, excerpt, status, stage, columns, rank_key, rank, assignee, due, priority, parent, tags, ticket, fields, version, updated_at
+AssertionError: VIEW_TASK_FIELDS is exported from the engine entry: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ src/__tests__/view-task-binding.test.ts:91:91
+     89|   it("IF-0 the engine exports VIEW_TASK_FIELDS: title, body, excerpt, …
+     90|     const exported = (engine as Record<string, unknown>).VIEW_TASK_FIE…
+     91|     expect(Array.isArray(exported), "VIEW_TASK_FIELDS is exported from…
+       |                                                                                           ^
+     92|     expect([...(exported as string[])]).toEqual([...TASK_FIELDS]);
+     93|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > EX-1 engine: V's layout [{id:"t", data:{select:"type:task + #tracker"}}, {id:"h", html:{ref:"nodes/tracker/app", data_from:["t"], write_to:["t"]}}] validates
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -44,15 +66,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select'
 
- ❯ src/__tests__/view-task-binding.test.ts:80:53
-     78| describe("Tracker 0 — data {select} arm: validation", () => {
-     79|   it('EX-1 engine: V\'s layout [{id:"t", data:{select:"type:task + #tr…
-     80|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
+ ❯ src/__tests__/view-task-binding.test.ts:98:53
+     96| describe("Tracker 0 — data {select} arm: validation", () => {
+     97|   it('EX-1 engine: V\'s layout [{id:"t", data:{select:"type:task + #tr…
+     98|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
        |                                                     ^
-     81|   });
-     82|
+     99|   });
+    100|
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > EX-4 engine: the layout may set fields:["title","body"]
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -63,15 +85,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'fields'
 
- ❯ src/__tests__/view-task-binding.test.ts:84:80
-     82|
-     83|   it('EX-4 engine: the layout may set fields:["title","body"]', () => {
-     84|     expect(errorsFor(withData({ select: SELECT, fields: ["title", "bod…
+ ❯ src/__tests__/view-task-binding.test.ts:102:80
+    100|
+    101|   it('EX-4 engine: the layout may set fields:["title","body"]', () => {
+    102|     expect(errorsFor(withData({ select: SELECT, fields: ["title", "bod…
        |                                                                                ^
-     85|   });
-     86|
+    103|   });
+    104|
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > EX-6 engine: the layout may set fields:["title","due"]
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -82,15 +104,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'fields'
 
- ❯ src/__tests__/view-task-binding.test.ts:88:79
-     86|
-     87|   it('EX-6 engine: the layout may set fields:["title","due"]', () => {
-     88|     expect(errorsFor(withData({ select: SELECT, fields: ["title", "due…
+ ❯ src/__tests__/view-task-binding.test.ts:106:79
+    104|
+    105|   it('EX-6 engine: the layout may set fields:["title","due"]', () => {
+    106|     expect(errorsFor(withData({ select: SELECT, fields: ["title", "due…
        |                                                                               ^
-     89|   });
-     90|
+    107|   });
+    108|
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > EX-7 engine: the select "type:task + #nothing" validates (it parses; it just matches nothing)
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -101,15 +123,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select'
 
- ❯ src/__tests__/view-task-binding.test.ts:92:69
-     90|
-     91|   it('EX-7 engine: the select "type:task + #nothing" validates (it par…
-     92|     expect(errorsFor(withData({ select: "type:task + #nothing" }))).to…
+ ❯ src/__tests__/view-task-binding.test.ts:110:69
+    108|
+    109|   it('EX-7 engine: the select "type:task + #nothing" validates (it par…
+    110|     expect(errorsFor(withData({ select: "type:task + #nothing" }))).to…
        |                                                                     ^
-     93|   });
-     94|
+    111|   });
+    112|
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > EX-14 engine: the layout may set board:"b-1", and with it columns, rank_key and rank
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -120,15 +142,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'board'
 
- ❯ src/__tests__/view-task-binding.test.ts:96:67
-     94|
-     95|   it('EX-14 engine: the layout may set board:"b-1", and with it column…
-     96|     expect(errorsFor(withData({ select: SELECT, board: "b-1" }))).toBe…
+ ❯ src/__tests__/view-task-binding.test.ts:114:67
+    112|
+    113|   it('EX-14 engine: the layout may set board:"b-1", and with it column…
+    114|     expect(errorsFor(withData({ select: SELECT, board: "b-1" }))).toBe…
        |                                                                   ^
-     97|     expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: …
-     98|   });
+    115|     expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: …
+    116|   });
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > EX-17 engine: limit:2 validates
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -139,15 +161,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'limit'
 
- ❯ src/__tests__/view-task-binding.test.ts:101:63
-     99|
-    100|   it("EX-17 engine: limit:2 validates", () => {
-    101|     expect(errorsFor(withData({ select: SELECT, limit: 2 }))).toBe("");
+ ❯ src/__tests__/view-task-binding.test.ts:119:63
+    117|
+    118|   it("EX-17 engine: limit:2 validates", () => {
+    119|     expect(errorsFor(withData({ select: SELECT, limit: 2 }))).toBe("");
        |                                                               ^
-    102|   });
-    103|
+    120|   });
+    121|
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > EX-18 engine: no limit validates (the server caps it at 500)
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -158,15 +180,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select'
 
- ❯ src/__tests__/view-task-binding.test.ts:105:53
-    103|
-    104|   it("EX-18 engine: no limit validates (the server caps it at 500)", (…
-    105|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
+ ❯ src/__tests__/view-task-binding.test.ts:123:53
+    121|
+    122|   it("EX-18 engine: no limit validates (the server caps it at 500)", (…
+    123|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
        |                                                     ^
-    106|   });
-    107|
+    124|   });
+    125|
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-1 every VIEW_TASK_FIELDS name is accepted in fields (with board, for the board-only three)
 AssertionError: title: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -177,15 +199,15 @@ AssertionError: title: expected 'view.blocks.0.data.binding Required\n…' to be
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'fields'
 
- ❯ src/__tests__/view-task-binding.test.ts:112:81
-    110|     for (const f of TASK_FIELDS) {
-    111|       const extra = BOARD_ONLY.includes(f) ? { board: "b-1" } : {};
-    112|       expect(errorsFor(withData({ select: SELECT, fields: [f], ...extr…
+ ❯ src/__tests__/view-task-binding.test.ts:130:81
+    128|     for (const f of TASK_FIELDS) {
+    129|       const extra = BOARD_ONLY.includes(f) ? { board: "b-1" } : {};
+    130|       expect(errorsFor(withData({ select: SELECT, fields: [f], ...extr…
        |                                                                                 ^
-    113|     }
-    114|   });
+    131|     }
+    132|   });
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-2 fields is a closed set: an unknown name, a prototype key or a wrong case fails
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -196,17 +218,17 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'fields'
 
- ❯ src/__tests__/view-task-binding.test.ts:117:72
-    115|
-    116|   it("IF-2 fields is a closed set: an unknown name, a prototype key or…
-    117|     expect(errorsFor(withData({ select: SELECT, fields: ["title"] })))…
+ ❯ src/__tests__/view-task-binding.test.ts:135:72
+    133|
+    134|   it("IF-2 fields is a closed set: an unknown name, a prototype key or…
+    135|     expect(errorsFor(withData({ select: SELECT, fields: ["title"] })))…
        |                                                                        ^
-    118|     for (const f of ["author", "collaborators", "last_edit", "construc…
-    119|       expect(errorsFor(withData({ select: SELECT, fields: [f] })), f).…
+    136|     for (const f of ["author", "collaborators", "last_edit", "construc…
+    137|       expect(errorsFor(withData({ select: SELECT, fields: [f] })), f).…
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/26]⎯
 
- FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-3 fields must be unique
+ FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-3 fields must be unique: a duplicate name fails
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
 
 - Expected
@@ -215,15 +237,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'fields'
 
- ❯ src/__tests__/view-task-binding.test.ts:124:79
-    122|
-    123|   it("IF-3 fields must be unique", () => {
-    124|     expect(errorsFor(withData({ select: SELECT, fields: ["title", "due…
+ ❯ src/__tests__/view-task-binding.test.ts:142:79
+    140|
+    141|   it("IF-3 fields must be unique: a duplicate name fails", () => {
+    142|     expect(errorsFor(withData({ select: SELECT, fields: ["title", "due…
        |                                                                               ^
-    125|     expect(errorsFor(withData({ select: SELECT, fields: ["title", "tit…
-    126|   });
+    143|     expect(errorsFor(withData({ select: SELECT, fields: ["title", "tit…
+    144|   });
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-3b fields holds at most 16 names: 16 distinct pass, all 17 fail
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -234,15 +256,34 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'board', 'fields'
 
- ❯ src/__tests__/view-task-binding.test.ts:129:101
-    127|
-    128|   it("IF-3b fields holds at most 16 names: 16 distinct pass, all 17 fa…
-    129|     expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: …
+ ❯ src/__tests__/view-task-binding.test.ts:147:101
+    145|
+    146|   it("IF-3b fields holds at most 16 names: 16 distinct pass, all 17 fa…
+    147|     expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: …
        |                                                                                                     ^
-    130|     expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: …
-    131|   });
+    148|     expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: …
+    149|     expect(errorsFor(withData({ select: SELECT, board: "b-1", fields: …
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[11/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/26]⎯
+
+ FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-3c id is not a TaskField (it is always present): fields:["id"] and fields:["title","id"] fail
+AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
+
+- Expected
++ Received
+
++ view.blocks.0.data.binding Required
++ view.blocks.0.data Unrecognized key(s) in object: 'select', 'fields'
+
+ ❯ src/__tests__/view-task-binding.test.ts:153:72
+    151|
+    152|   it('IF-3c id is not a TaskField (it is always present): fields:["id"…
+    153|     expect(errorsFor(withData({ select: SELECT, fields: ["title"] })))…
+       |                                                                        ^
+    154|     expect(errorsFor(withData({ select: SELECT, fields: ["id"] }))).no…
+    155|     expect(errorsFor(withData({ select: SELECT, fields: ["title", "id"…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-4 columns, rank_key and rank without board fail validation
 AssertionError: columns with board: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -253,15 +294,15 @@ AssertionError: columns with board: expected 'view.blocks.0.data.binding Require
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'board', 'fields'
 
- ❯ src/__tests__/view-task-binding.test.ts:135:110
-    133|   it("IF-4 columns, rank_key and rank without board fail validation", …
-    134|     for (const f of BOARD_ONLY) {
-    135|       expect(errorsFor(withData({ select: SELECT, board: "b-1", fields…
+ ❯ src/__tests__/view-task-binding.test.ts:160:110
+    158|   it("IF-4 columns, rank_key and rank without board fail validation", …
+    159|     for (const f of BOARD_ONLY) {
+    160|       expect(errorsFor(withData({ select: SELECT, board: "b-1", fields…
        |                                                                                                              ^
-    136|       expect(errorsFor(withData({ select: SELECT, fields: ["title", f]…
-    137|     }
+    161|       expect(errorsFor(withData({ select: SELECT, fields: ["title", f]…
+    162|     }
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[12/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-5 mixing the two data arms fails
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -272,15 +313,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select'
 
- ❯ src/__tests__/view-task-binding.test.ts:141:53
-    139|
-    140|   it("IF-5 mixing the two data arms fails", () => {
-    141|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
+ ❯ src/__tests__/view-task-binding.test.ts:166:53
+    164|
+    165|   it("IF-5 mixing the two data arms fails", () => {
+    166|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
        |                                                     ^
-    142|     expect(errorsFor(withData({ binding: "nodes/bindings/sheet", selec…
-    143|     expect(errorsFor(withData({ binding: "nodes/bindings/sheet", field…
+    167|     expect(errorsFor(withData({ binding: "nodes/bindings/sheet", selec…
+    168|     expect(errorsFor(withData({ binding: "nodes/bindings/sheet", field…
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[13/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-6 limit is an integer 1..500
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -291,15 +332,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'limit'
 
- ❯ src/__tests__/view-task-binding.test.ts:150:63
-    148|
-    149|   it("IF-6 limit is an integer 1..500", () => {
-    150|     expect(errorsFor(withData({ select: SELECT, limit: 1 }))).toBe("");
+ ❯ src/__tests__/view-task-binding.test.ts:175:63
+    173|
+    174|   it("IF-6 limit is an integer 1..500", () => {
+    175|     expect(errorsFor(withData({ select: SELECT, limit: 1 }))).toBe("");
        |                                                               ^
-    151|     expect(errorsFor(withData({ select: SELECT, limit: 500 }))).toBe("…
-    152|     for (const bad of [0, 501, -1, 2.5, "2"]) {
+    176|     expect(errorsFor(withData({ select: SELECT, limit: 500 }))).toBe("…
+    177|     for (const bad of [0, 501, -1, 2.5, "2"]) {
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[14/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-7 board matches /^[A-Za-z0-9_-]{1,128}$/
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -310,15 +351,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select', 'board'
 
- ❯ src/__tests__/view-task-binding.test.ts:158:67
-    156|
-    157|   it("IF-7 board matches /^[A-Za-z0-9_-]{1,128}$/", () => {
-    158|     expect(errorsFor(withData({ select: SELECT, board: "b-1" }))).toBe…
+ ❯ src/__tests__/view-task-binding.test.ts:183:67
+    181|
+    182|   it("IF-7 board matches /^[A-Za-z0-9_-]{1,128}$/", () => {
+    183|     expect(errorsFor(withData({ select: SELECT, board: "b-1" }))).toBe…
        |                                                                   ^
-    159|     expect(errorsFor(withData({ select: SELECT, board: "A_z-9".padEnd(…
-    160|     for (const bad of ["", "x".repeat(129), "b 1", "b/1", "../b", "htt…
+    184|     expect(errorsFor(withData({ select: SELECT, board: "A_z-9".padEnd(…
+    185|     for (const bad of ["", "x".repeat(129), "b 1", "b/1", "../b", "htt…
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[15/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-8 the selector is at most 1 KiB and must parse
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to match /rule 34/
@@ -330,15 +371,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to match /ru
 "view.blocks.0.data.binding Required
 view.blocks.0.data Unrecognized key(s) in object: 'select'"
 
- ❯ src/__tests__/view-task-binding.test.ts:168:59
-    166|     const long = `#${"a".repeat(1100)}`;
-    167|     expect(errorsFor(withData({ select: long }))).not.toBe("");
-    168|     expect(errorsFor(withData({ select: "#tracker +" }))).toMatch(/rul…
+ ❯ src/__tests__/view-task-binding.test.ts:193:59
+    191|     const long = `#${"a".repeat(1100)}`;
+    192|     expect(errorsFor(withData({ select: long }))).not.toBe("");
+    193|     expect(errorsFor(withData({ select: "#tracker +" }))).toMatch(/rul…
        |                                                           ^
-    169|     expect(errorsFor(withData({ select: "" }))).not.toBe("");
-    170|   });
+    194|     expect(errorsFor(withData({ select: "" }))).not.toBe("");
+    195|   });
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[16/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-9 no URL or credential rides inside a select data block (strict, rule 33)
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -349,15 +390,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select'
 
- ❯ src/__tests__/view-task-binding.test.ts:173:53
-    171|
-    172|   it("IF-9 no URL or credential rides inside a select data block (stri…
-    173|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
+ ❯ src/__tests__/view-task-binding.test.ts:198:53
+    196|
+    197|   it("IF-9 no URL or credential rides inside a select data block (stri…
+    198|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
        |                                                     ^
-    174|     expect(errorsFor(withData({ select: SELECT, url: "https://evil.tes…
-    175|     expect(errorsFor(withData({ select: SELECT, headers: { authorizati…
+    199|     expect(errorsFor(withData({ select: SELECT, url: "https://evil.tes…
+    200|     expect(errorsFor(withData({ select: SELECT, headers: { authorizati…
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[17/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-10 html write_to may name a select data block (rule 35)
 AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // Object.is equality
@@ -368,15 +409,15 @@ AssertionError: expected 'view.blocks.0.data.binding Required\n…' to be '' // 
 + view.blocks.0.data.binding Required
 + view.blocks.0.data Unrecognized key(s) in object: 'select'
 
- ❯ src/__tests__/view-task-binding.test.ts:179:53
-    177|
-    178|   it("IF-10 html write_to may name a select data block (rule 35)", () …
-    179|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
+ ❯ src/__tests__/view-task-binding.test.ts:204:53
+    202|
+    203|   it("IF-10 html write_to may name a select data block (rule 35)", () …
+    204|     expect(errorsFor(withData({ select: SELECT }))).toBe("");
        |                                                     ^
-    180|     // …and still not a non-data block.
-    181|     expect(
+    205|     // …and still not a non-data block.
+    206|     expect(
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[18/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — data {select} arm: validation > IF-12 a select data block round-trips through serialize/parse
 AssertionError: expected [ { rule: +0, …(3) }, …(1) ] to deeply equal []
@@ -400,15 +441,15 @@ AssertionError: expected [ { rule: +0, …(3) }, …(1) ] to deeply equal []
 +   },
 + ]
 
- ❯ src/__tests__/view-task-binding.test.ts:196:45
-    194|     const parsed = parseDocument("nodes/tracker/board-view.md", serial…
-    195|     expect(parsed.frontmatter.view).toEqual(view);
-    196|     expect(validateDocument(parsed).errors).toEqual([]);
+ ❯ src/__tests__/view-task-binding.test.ts:221:45
+    219|     const parsed = parseDocument("nodes/tracker/board-view.md", serial…
+    220|     expect(parsed.frontmatter.view).toEqual(view);
+    221|     expect(validateDocument(parsed).errors).toEqual([]);
        |                                             ^
-    197|   });
-    198| });
+    222|   });
+    223| });
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[19/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — list task fields > EX-19 engine: a list block {select:"#tracker", fields:["title","assignee","due"]} validates
 AssertionError: expected 'view.blocks.0.list.fields.1 list.fiel…' to be '' // Object.is equality
@@ -419,15 +460,15 @@ AssertionError: expected 'view.blocks.0.list.fields.1 list.fiel…' to be '' // 
 + view.blocks.0.list.fields.1 list.fields entries must be one of id, title, version, status, tags (§13 rule 33)
 + view.blocks.0.list.fields.2 list.fields entries must be one of id, title, version, status, tags (§13 rule 33)
 
- ❯ src/__tests__/view-task-binding.test.ts:202:118
-    200| describe("Tracker 0 — list task fields", () => {
-    201|   it('EX-19 engine: a list block {select:"#tracker", fields:["title","…
-    202|     expect(errorsFor({ blocks: [{ id: "l", list: { select: "#tracker",…
+ ❯ src/__tests__/view-task-binding.test.ts:227:118
+    225| describe("Tracker 0 — list task fields", () => {
+    226|   it('EX-19 engine: a list block {select:"#tracker", fields:["title","…
+    227|     expect(errorsFor({ blocks: [{ id: "l", list: { select: "#tracker",…
        |                                                                                                                      ^
-    203|   });
-    204|
+    228|   });
+    229|
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[20/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — list task fields > IF-13 every ListTaskField name is accepted on a list block
 AssertionError: excerpt: expected 'view.blocks.0.list.fields.1 list.fiel…' to be '' // Object.is equality
@@ -437,15 +478,15 @@ AssertionError: excerpt: expected 'view.blocks.0.list.fields.1 list.fiel…' to 
 
 + view.blocks.0.list.fields.1 list.fields entries must be one of id, title, version, status, tags (§13 rule 33)
 
- ❯ src/__tests__/view-task-binding.test.ts:207:98
-    205|   it("IF-13 every ListTaskField name is accepted on a list block", () …
-    206|     for (const f of LIST_TASK_FIELDS) {
-    207|       expect(errorsFor({ blocks: [{ list: { select: "#tracker", fields…
+ ❯ src/__tests__/view-task-binding.test.ts:232:98
+    230|   it("IF-13 every ListTaskField name is accepted on a list block", () …
+    231|     for (const f of LIST_TASK_FIELDS) {
+    232|       expect(errorsFor({ blocks: [{ list: { select: "#tracker", fields…
        |                                                                                                  ^
-    208|     }
-    209|   });
+    233|     }
+    234|   });
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[21/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — list task fields > IF-14 board-only and body fields are not list fields
 AssertionError: expected 'view.blocks.0.list.fields.1 list.fiel…' to be '' // Object.is equality
@@ -455,15 +496,15 @@ AssertionError: expected 'view.blocks.0.list.fields.1 list.fiel…' to be '' // 
 
 + view.blocks.0.list.fields.1 list.fields entries must be one of id, title, version, status, tags (§13 rule 33)
 
- ❯ src/__tests__/view-task-binding.test.ts:212:97
-    210|
-    211|   it("IF-14 board-only and body fields are not list fields", () => {
-    212|     expect(errorsFor({ blocks: [{ list: { select: "#tracker", fields: …
+ ❯ src/__tests__/view-task-binding.test.ts:237:97
+    235|
+    236|   it("IF-14 board-only and body fields are not list fields", () => {
+    237|     expect(errorsFor({ blocks: [{ list: { select: "#tracker", fields: …
        |                                                                                                 ^
-    213|     for (const f of ["columns", "rank_key", "rank", "body"]) {
-    214|       expect(errorsFor({ blocks: [{ list: { select: "#tracker", fields…
+    238|     for (const f of ["columns", "rank_key", "rank", "body"]) {
+    239|       expect(errorsFor({ blocks: [{ list: { select: "#tracker", fields…
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[22/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — context_create of a view with a select data block > EX-82 engine: context_create a view with view:{blocks:[{id:"t", data:{select:"type:task + #tracker", board:"b-1"}}, {id:"h", html:{ref:"nodes/tracker/app", data_from:["t"], write_to:["t"]}}]} is created
 ContextNestError: Invalid input for context_create: view.blocks[0].data.binding: Required; view.blocks[0].data: Unrecognized key(s) in object: 'select', 'board'
@@ -474,32 +515,32 @@ ContextNestError: Invalid input for context_create: view.blocks[0].data.binding:
        |             ^
     149|         `Invalid input for ${op.name}: ${parsed.error.issues.map((i) =…
     150|         "VALIDATION_FAILED",
- ❯ src/__tests__/view-task-binding.test.ts:245:31
+ ❯ src/__tests__/view-task-binding.test.ts:270:31
 
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[23/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[25/26]⎯
 
  FAIL  src/__tests__/view-task-binding.test.ts > Tracker 0 — context_create of a view with a select data block > IF-15 context_create takes rank with a board and refuses rank without one
 AssertionError: promise rejected "ContextNestError: Invalid input for conte… { …(2) }" instead of resolving
- ❯ src/__tests__/view-task-binding.test.ts:258:92
-    256|     const make = (data: Record<string, unknown>, title: string) =>
-    257|       api.run("context_create", { title, content: "x", type: "view", v…
-    258|     await expect(make({ select: "type:task", board: "b-1", fields: ["r…
+ ❯ src/__tests__/view-task-binding.test.ts:283:92
+    281|     const make = (data: Record<string, unknown>, title: string) =>
+    282|       api.run("context_create", { title, content: "x", type: "view", v…
+    283|     await expect(make({ select: "type:task", board: "b-1", fields: ["r…
        |                                                                                            ^
-    259|     await expect(make({ select: "type:task", fields: ["rank"] }, "Bad …
-    260|   });
+    284|     await expect(make({ select: "type:task", fields: ["rank"] }, "Bad …
+    285|   });
 
 Caused by: ContextNestError: Invalid input for context_create: view.blocks[0].data.binding: Required; view.blocks[0].data: Unrecognized key(s) in object: 'select', 'board', 'fields'
  ❯ Object.run src/api/runtime.ts:148:13
- ❯ make src/__tests__/view-task-binding.test.ts:257:11
- ❯ src/__tests__/view-task-binding.test.ts:258:18
+ ❯ make src/__tests__/view-task-binding.test.ts:282:11
+ ❯ src/__tests__/view-task-binding.test.ts:283:18
 
 ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
 Serialized Error: { code: 'VALIDATION_FAILED', specSection: undefined }
-⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[24/24]⎯
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[26/26]⎯
 
 
  Test Files  1 failed (1)
-      Tests  24 failed | 1 passed (25)
-   Start at  22:51:15
-   Duration  2.66s (transform 1.71s, setup 0ms, import 2.19s, tests 135ms, environment 0ms)
+      Tests  26 failed | 1 passed (27)
+   Start at  21:04:20
+   Duration  1.68s (transform 1.13s, setup 0ms, import 1.46s, tests 47ms, environment 0ms)
 
