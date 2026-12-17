@@ -1,5 +1,12 @@
 # @promptowl/contextnest-engine
 
+## 3.8.0
+
+### Minor Changes
+
+- e00f128: `setStructure` takes an optional third argument, `{ name }`. A host that knows a folder is a nest passes the nest name: when the folder has no `.context/config.yaml` (an older or imported nest), `setStructure` first writes a minimal config (`version: 1` and that name), then saves the rules. Older and imported nests can now save structure rules without a host workaround. Without a name, a missing config is still refused, so an arbitrary folder never becomes a vault. A folder that does not exist is refused either way, and nothing is created for it.
+- 94f1d84: Add `OperationContext.vaultLockHeld`. A host that already holds `withVaultLock(storage.root)` sets it, and mutating operations (create, update, publish, delete, archive, move, import, PDF import, the embedding save) then run without taking the lock again. A host that batches many writes with `deferSeal` can take the lock once and run the writes in parallel inside it, instead of paying one lock round trip per write and running them one at a time. On a network mount (Cloud Storage), a 100-node bulk update measured about 2.3 s per node with the per-write lock, run one at a time.
+
 ## 3.7.0
 
 ### Minor Changes
