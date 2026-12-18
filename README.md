@@ -587,7 +587,7 @@ ctx query "type:document"                  # All docs of a type
 ctx query "type:skill + #engineering"      # All engineering skills
 ctx query "pack:engineering-essentials"    # All docs in a pack
 ctx query "status:published"              # By status
-ctx query "#api + #v2"                    # Union
+ctx query "#api | #v2"                    # Union (OR)
 ctx query "#api + status:published"       # Intersection
 ```
 

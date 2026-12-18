@@ -249,4 +249,33 @@ describe("evaluateFromIndex — pack", () => {
     // node_types=document drops glossary/terms
     expect(ids(result)).toEqual(["nodes/api-design", "nodes/draft-spec"]);
   });
+
+  it("accepts bare node ids in includes and excludes, as the selector grammar does", async () => {
+    // Every `ctx init --starter` pack writes `- nodes/<id>`; this used to
+    // throw `URI must start with contextnest://` and break `pack:<id>`.
+    const pack: Pack = {
+      id: "bare",
+      label: "Bare ids",
+      query: "#engineering",
+      includes: ["sources/github-mcp"],
+      excludes: ["nodes/onboarding"],
+    };
+    const node: SelectorNode = { type: "pack", value: "bare" };
+    const result = await evaluateFromIndex(node, docs, {
+      packLoader: () => pack,
+    });
+    expect(ids(result)).toEqual([
+      "nodes/api-design",
+      "nodes/draft-spec",
+      "sources/github-mcp",
+    ]);
+  });
+
+  it("still refuses a pack entry that is neither a URI nor a bare node id", async () => {
+    const pack: Pack = { id: "bad", label: "Bad", includes: ["api-design"] };
+    const node: SelectorNode = { type: "pack", value: "bad" };
+    await expect(
+      evaluateFromIndex(node, docs, { packLoader: () => pack }),
+    ).rejects.toThrow(/contextnest:\/\//);
+  });
 });
