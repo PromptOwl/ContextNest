@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# License for files that cannot carry a comment header (JSON, lockfiles, transcripts).
+version = 1
+
+[[annotations]]
+path = ["**/*.json", "docker/requirements.lock", "docs/*.txt"]
+SPDX-FileCopyrightText = "2026 omp-ctx-adapter contributors"
+SPDX-License-Identifier = "Apache-2.0"
