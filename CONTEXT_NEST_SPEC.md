@@ -959,6 +959,8 @@ audiences:
   - agent
 ```
 
+Each `includes` and `excludes` entry is a `contextnest://` URI (§4). A bare node id (`nodes/<id>` or `sources/<id>`) is accepted as shorthand for `contextnest://nodes/<id>` / `contextnest://sources/<id>`, exactly as in a selector (§2.1). Any other entry is invalid.
+
 ### 3.2 Packs with Source Nodes
 
 When packs include source nodes, the `agent_instructions` field provides natural-language guidance for the agent. This keeps orchestration logic in prose rather than introducing an execution DSL into the pack format.

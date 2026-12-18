@@ -6,6 +6,7 @@
 import type { SelectorNode } from "./parser.js";
 import type { ContextNode, Pack } from "../types.js";
 import { parseUri } from "../uri.js";
+import { bareIdToUri } from "./lexer.js";
 import { Resolver } from "../resolver.js";
 import { stripTagPrefix, normalizeStatus } from "../parser.js";
 
@@ -138,7 +139,7 @@ async function evaluatePack(
   // Add includes
   if (pack.includes) {
     for (const uri of pack.includes) {
-      const parsed = parseUri(uri);
+      const parsed = parseUri(bareIdToUri(uri) ?? uri);
       const resolved = await options.resolver.resolve(parsed, { includeDrafts: true });
       for (const doc of resolved) {
         result.add(doc.id);
@@ -149,7 +150,7 @@ async function evaluatePack(
   // Remove excludes
   if (pack.excludes) {
     for (const uri of pack.excludes) {
-      const parsed = parseUri(uri);
+      const parsed = parseUri(bareIdToUri(uri) ?? uri);
       const resolved = await options.resolver.resolve(parsed, { includeDrafts: true });
       for (const doc of resolved) {
         result.delete(doc.id);
