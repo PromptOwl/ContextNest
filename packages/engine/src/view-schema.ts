@@ -35,6 +35,47 @@ export const VIEW_AUDIENCES = ["human", "agent"] as const;
 export const VIEW_LAYOUTS = ["stack", "grid"] as const;
 /** What a `list` block may show per member — a closed set, like every other field here. */
 export const VIEW_LIST_FIELDS = ["id", "title", "version", "status", "tags"] as const;
+/**
+ * What a task-bound `data` block (`{select, fields?}`) may ask for per task.
+ * `id` is not in it: every row carries its id. The host projects each name.
+ */
+export const VIEW_TASK_FIELDS = [
+  "title",
+  "body",
+  "excerpt",
+  "status",
+  "stage",
+  "columns",
+  "rank_key",
+  "rank",
+  "assignee",
+  "due",
+  "priority",
+  "parent",
+  "tags",
+  "ticket",
+  "fields",
+  "version",
+  "updated_at",
+] as const;
+/** Task fields that only mean something on a board, so they need `board`. */
+export const VIEW_TASK_BOARD_FIELDS = ["columns", "rank_key", "rank"] as const;
+/** Task fields a `list` block may add to {@link VIEW_LIST_FIELDS}: no board, no full body. */
+export const VIEW_LIST_TASK_FIELDS = [
+  "excerpt",
+  "stage",
+  "assignee",
+  "due",
+  "priority",
+  "parent",
+  "ticket",
+  "fields",
+  "updated_at",
+] as const;
+/** The longest `select` a task-bound `data` block takes. */
+export const VIEW_TASK_SELECT_MAX = 1024;
+/** The most fields a task-bound `data` block may name. */
+export const VIEW_TASK_FIELDS_MAX = 16;
 
 /** A block id: what `from` / `data_from` / `write_to` point at. */
 const BLOCK_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
@@ -78,6 +119,59 @@ const selector = z
     }
   });
 
+const closedEnum = <T extends readonly [string, ...string[]]>(values: T, label: string) =>
+  z.enum(values as unknown as [string, ...string[]], {
+    errorMap: () => ({ message: `${label} entries must be one of ${values.join(", ")} (§13 rule 33)` }),
+  });
+
+const LIST_FIELD_NAMES = [...VIEW_LIST_FIELDS, ...VIEW_LIST_TASK_FIELDS] as const;
+
+/** `data` bound to a vault binding node: rows from a table or JSON. */
+const dataBindingSchema = z.object({ binding: vaultRef("data.binding"), as: z.enum(["table", "json"]).optional() }).strict();
+
+/** `data` bound to the tasks a selector matches; the host reads them for the viewer. */
+const dataSelectSchema = z
+  .object({
+    select: selector.refine((v) => v.length <= VIEW_TASK_SELECT_MAX, {
+      message: `data.select is at most ${VIEW_TASK_SELECT_MAX} characters`,
+    }),
+    fields: z
+      .array(closedEnum(VIEW_TASK_FIELDS, "data.fields"))
+      .max(VIEW_TASK_FIELDS_MAX)
+      .refine((f) => new Set(f).size === f.length, { message: "data.fields entries must be unique" })
+      .optional(),
+    limit: z.number().int().min(1).max(500).optional(),
+    board: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,128}$/, "data.board must be a board id (1 to 128 letters, digits, _ or -)")
+      .optional(),
+  })
+  .strict()
+  .superRefine((data, ctx) => {
+    if (data.board !== undefined) return;
+    for (const f of data.fields ?? []) {
+      if ((VIEW_TASK_BOARD_FIELDS as readonly string[]).includes(f)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: `data.fields "${f}" needs a board`, path: ["fields"] });
+      }
+    }
+  });
+
+/**
+ * One of the two `data` arms, chosen by `select`: a block that names `select`
+ * is task-bound and may carry nothing of the binding arm, and the reverse. A
+ * real union, so a JSON Schema of the view (MCP tool inputs) shows both arms;
+ * a refusal reports the issues of the arm the block chose, not the union's.
+ */
+const dataSchema = z.union([dataSelectSchema, dataBindingSchema], {
+  errorMap: (issue, ctx) => {
+    if (issue.code !== z.ZodIssueCode.invalid_union) return { message: ctx.defaultError };
+    const value = ctx.data as unknown;
+    const isSelect = typeof value === "object" && value !== null && "select" in value;
+    const arm = issue.unionErrors[isSelect ? 0 : 1];
+    return { message: arm ? arm.issues.map((i) => i.message).join("; ") : ctx.defaultError };
+  },
+});
+
 const blockRef = z.string().regex(BLOCK_ID_PATTERN, "must name a block id");
 
 const KIND_SCHEMAS: Record<(typeof VIEW_BLOCK_KINDS)[number], z.ZodTypeAny> = {
@@ -85,13 +179,7 @@ const KIND_SCHEMAS: Record<(typeof VIEW_BLOCK_KINDS)[number], z.ZodTypeAny> = {
   list: z
     .object({
       select: selector,
-      fields: z
-        .array(
-          z.enum(VIEW_LIST_FIELDS, {
-            errorMap: () => ({ message: `list.fields entries must be one of ${VIEW_LIST_FIELDS.join(", ")} (§13 rule 33)` }),
-          }),
-        )
-        .optional(),
+      fields: z.array(closedEnum(LIST_FIELD_NAMES, "list.fields")).optional(),
       limit: z.number().int().min(1).max(500).optional(),
     })
     .strict(),
@@ -110,7 +198,7 @@ const KIND_SCHEMAS: Record<(typeof VIEW_BLOCK_KINDS)[number], z.ZodTypeAny> = {
   chart: z.object({ from: blockRef, title: z.string().optional() }).strict(),
   callout: z.object({ text: z.string().min(1), tone: z.enum(["info", "warning"]).optional() }).strict(),
   metric: z.object({ ref: vaultRef("metric.ref") }).strict(),
-  data: z.object({ binding: vaultRef("data.binding"), as: z.enum(["table", "json"]).optional() }).strict(),
+  data: dataSchema,
 };
 
 /** The one kind a block declares, or null when it declares none or several. */
@@ -122,8 +210,18 @@ export function blockKind(block: Record<string, unknown>): (typeof VIEW_BLOCK_KI
     : null;
 }
 
+// Each kind is a declared (optional) property, so a JSON Schema of the view
+// (MCP tool inputs) shows every kind's shape; the refinement below keeps the
+// one-kind rule.
+const kindProperties = Object.fromEntries(
+  VIEW_BLOCK_KINDS.map((k) => [k, KIND_SCHEMAS[k].optional()]),
+) as z.ZodRawShape;
+
 const blockSchema = z
-  .object({ id: z.string().regex(BLOCK_ID_PATTERN, "block id must start with a letter (letters, digits, _ or -)").optional() })
+  .object({
+    id: z.string().regex(BLOCK_ID_PATTERN, "block id must start with a letter (letters, digits, _ or -)").optional(),
+    ...kindProperties,
+  })
   .catchall(z.unknown())
   .superRefine((block, ctx) => {
     const kind = blockKind(block);
@@ -135,13 +233,6 @@ const blockSchema = z
           `a block declares exactly one kind (one of ${VIEW_BLOCK_KINDS.join(", ")}), ` +
           `got ${keys.length ? keys.map((k) => JSON.stringify(k)).join(", ") : "none"} (§13 rule 32)`,
       });
-      return;
-    }
-    const parsed = KIND_SCHEMAS[kind].safeParse(block[kind]);
-    if (!parsed.success) {
-      for (const issue of parsed.error.issues) {
-        ctx.addIssue({ ...issue, path: [kind, ...issue.path] });
-      }
     }
   });
 
@@ -169,7 +260,10 @@ export const viewMetaSchema: z.ZodType<ViewMeta, z.ZodTypeDef, unknown> = z
           "{md:{ref,version?}} a node's body · {list:{select,fields?,limit?}} nodes matching a selector · " +
           "{summary:{select,style?:brief|detailed,max_nodes?}} · {html:{ref,data_from?:[blockId],write_to?:[blockId]}} an artifact node ·" +
           "{table|kpi|chart:{from:blockId,title?}} · {callout:{text,tone?:info|warning}} · {metric:{ref}} · " +
-          "{data:{binding,as?:table|json}}. ref/binding are node paths or contextnest:// URIs, never URLs; " +
+          "{data:{binding,as?:table|json}} rows from a binding node · " +
+          "{data:{select,fields?,limit?:1-500,board?}} the tasks a selector matches, read as the viewer " +
+          `(fields: ${VIEW_TASK_FIELDS.join("|")}; columns/rank_key/rank need board). ` +
+          "ref/binding are node paths or contextnest:// URIs, never URLs; " +
           "from/data_from name an EARLIER block's id; write_to names EARLIER data blocks the artifact may write rows back to. Example: " +
           '[{"md":{"ref":"nodes/finance/commentary"}},{"id":"metrics","list":{"select":"#board-metric"}},{"table":{"from":"metrics"}}]',
       ),
