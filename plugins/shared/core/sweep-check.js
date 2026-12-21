@@ -310,7 +310,7 @@ export const MAX_SWEEP_VAULTS = 8;
 
 /**
  * Which nests the sweep examines: EVERY registered nest, capped. In the `local`
- * search scope, only those on this computer, plus the one that was written.
+ * search scope, only those on this computer, plus the pinned one and the one that was written.
  *
  * Deliberately NOT `vaultTargets()` — that helper serves the cheap retrieval
  * fast path and short-circuits to just the pinned vault when one is set. A pin
@@ -320,9 +320,11 @@ export const MAX_SWEEP_VAULTS = 8;
  *
  * @returns {{targets: (string|null)[], capped: boolean}}
  */
-export function sweepTargets(exec, writtenAlias, env, scope = "all") {
-  const registered = searchableVaults(listVaults(exec), scope)
-    .filter((v) => v.exists !== false)
+export function sweepTargets(exec, writtenAlias, env, { searchScope = "all", vault: pin = "" } = {}) {
+  const listed = listVaults(exec);
+  const inScope = new Set(searchableVaults(listed, searchScope));
+  const registered = searchableVaults(listed)
+    .filter((v) => v.exists !== false && (inScope.has(v) || v.alias === pin))
     .map((v) => v.alias);
   const cap = envInt(env, "CONTEXTNEST_SWEEP_MAX_VAULTS", MAX_SWEEP_VAULTS) || MAX_SWEEP_VAULTS;
   const capped = registered.length > cap;
@@ -381,7 +383,7 @@ export function run({ input, env, exec }) {
     // Every registered nest, not just the written one: a fact that lives in
     // two nests must be corrected in two nests — pinned or not (a pin narrows
     // retrieval, never the consistency guarantee).
-    const { targets, capped } = sweepTargets(exec, writtenAlias, env, config.searchScope);
+    const { targets, capped } = sweepTargets(exec, writtenAlias, env, config);
 
     const { found, truncated } = findStragglers(
       exec,

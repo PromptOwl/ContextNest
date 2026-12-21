@@ -590,6 +590,17 @@ export function vaultTargets(config, exec) {
   return targets.length === 0 ? [null] : targets;
 }
 
+/** The operating rules, for an agent that injects them: without the frontmatter, which only Antigravity reads. */
+export function readRules() {
+  try {
+    return readFileSync(new URL("../rules/contextnest.md", import.meta.url), "utf-8")
+      .replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n/, "")
+      .trim();
+  } catch {
+    return "";
+  }
+}
+
 /** Collapse internal whitespace and trim, for compact single-line context. */
 export function squish(text, max = 200) {
   const s = String(text || "").replace(/\s+/g, " ").trim();

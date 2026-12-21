@@ -14,16 +14,12 @@
  * the Claude Code plugin.
  */
 
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { runAsHook } from "../core/lib.js";
+import { readRules, runAsHook } from "../core/lib.js";
 import { run as sessionStart } from "../core/session-start.js";
 import { run as retrieve } from "../core/retrieve.js";
 import { run as sweepCheck, SWEEP_CTX_TIMEOUT_MS } from "../core/sweep-check.js";
 import { run as captureGate, transcriptReader } from "../core/capture-gate.js";
 
-const RULES = join(dirname(fileURLToPath(import.meta.url)), "..", "rules", "contextnest.md");
 
 const text = (content) =>
   (Array.isArray(content) ? content : [])
@@ -63,14 +59,6 @@ export function toClaude(record) {
 
 export const readTranscript = transcriptReader(toClaude);
 
-function rules() {
-  try {
-    return readFileSync(RULES, "utf-8").trim();
-  } catch {
-    return "";
-  }
-}
-
 /**
  * @param {string} event Codex hook event name
  * @param {{input:any, env:NodeJS.ProcessEnv, exec:Function, ledgerIo?:object}} ctx
@@ -79,7 +67,7 @@ function rules() {
 export function run(event, { input, env, exec, ledgerIo = {} }) {
   if (event === "SessionStart") {
     const overview = sessionStart({ env, exec })?.hookSpecificOutput?.additionalContext;
-    const additionalContext = [overview, rules()].filter(Boolean).join("\n\n");
+    const additionalContext = [overview, readRules()].filter(Boolean).join("\n\n");
     return additionalContext ? { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } } : null;
   }
   if (event === "UserPromptSubmit") return retrieve({ input, env, exec, ledgerIo });

@@ -5,13 +5,14 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { run, lastRecord, readTranscript } from "../shared/hooks/antigravity.js";
-import { MAX_LIST_SCAN } from "../shared/core/lib.js";
+import { MAX_LIST_SCAN, readRules } from "../shared/core/lib.js";
+import { sweepTargets } from "../shared/core/sweep-check.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pluginDir = join(here, "..", "shared");
@@ -113,6 +114,30 @@ describe("antigravity adapter", () => {
       expect(searches([online, local], { CONTEXTNEST_VAULT_ALIAS: "team" })).toEqual(["team"]);
     });
 
+    it("the documented opt-in, search_scope in the settings file, wins over the adapter's default", () => {
+      const file = join(SANDBOX, ".contextnest", "plugin-settings.json");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, '{"search_scope":"all"}');
+      try {
+        expect(searches([online, local])).toEqual(["team", "main"]);
+      } finally {
+        rmSync(file);
+      }
+    });
+
+    it("the session overview says that online nests are not searched automatically", () => {
+      const overview = (vaults: object[], extraEnv = {}) =>
+        systemText(run("SessionStart", { input: {}, env: { ...env(), ...extraEnv }, exec: fakeExec([["vault list", vaults]]) }));
+      expect(overview([online, local])).toContain('"search_scope": "all"');
+      expect(overview([local])).not.toContain("search_scope");
+      expect(overview([online], { CONTEXTNEST_SEARCH_SCOPE: "all" })).not.toContain("search_scope");
+    });
+
+    it("the sweep keeps a pinned online nest, and drops the others", () => {
+      const exec = fakeExec([["vault list", [online, local, { ...online, alias: "other" }]]]);
+      expect(sweepTargets(exec, "main", {}, { searchScope: "local", vault: "team" }).targets).toEqual(["team", "main"]);
+    });
+
     it("the sweep after an update sends nothing to other online nests", () => {
       const calls: string[] = [];
       const toolCall = { name: "run_command", args: { CommandLine: "ctx --vault main update nodes/a --body x" } };
@@ -145,6 +170,10 @@ describe("antigravity adapter", () => {
       }
       expect(existsSync(marker)).toBe(false);
     });
+  });
+
+  it("agents that inject the rules do not get Antigravity's frontmatter", () => {
+    expect(readRules().startsWith("# ContextNest Operating Rules")).toBe(true);
   });
 
   it("PreInvocation: later model calls in the same turn do not search again", () => {

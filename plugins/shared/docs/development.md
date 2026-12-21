@@ -56,12 +56,12 @@ Rules for this directory:
 | Setting | Claude userConfig env | Generic fallback | Default |
 | --- | --- | --- | --- |
 | Retrieval mode | `CLAUDE_PLUGIN_OPTION_RETRIEVAL_MODE` | `CONTEXTNEST_RETRIEVAL_MODE` | `search` |
-| Capture mode | `CLAUDE_PLUGIN_OPTION_CAPTURE_MODE` | `CONTEXTNEST_CAPTURE_MODE` | `propose` |
+| Capture mode | `CLAUDE_PLUGIN_OPTION_CAPTURE_MODE` | `CONTEXTNEST_CAPTURE_MODE` | `explicit` |
 | Auto-capture *(deprecated)* | `CLAUDE_PLUGIN_OPTION_AUTO_CAPTURE` | `CONTEXTNEST_AUTO_CAPTURE` | `true` → `propose` |
 | Pinned vault | `CLAUDE_PLUGIN_OPTION_VAULT` | `CONTEXTNEST_VAULT_ALIAS` | _(none → agent decides)_ |
 | Search scope | _(none)_ | `CONTEXTNEST_SEARCH_SCOPE` | `all`; `local` in Antigravity |
 | ctx binary | `CLAUDE_PLUGIN_OPTION_CTX_COMMAND` | `CONTEXTNEST_CTX_COMMAND` | `ctx` |
 
-`capture_mode` is `off` | `propose` | `auto`. It supersedes the `auto_capture` boolean, which is still read for existing installs (`true` → `propose`, `false` → `off`); an explicit mode wins wherever it is set.
+`capture_mode` is `off` | `explicit` | `propose` | `auto`. It supersedes the `auto_capture` boolean, which is still read for existing installs (`true` → `propose`, `false` → `off`); an explicit mode wins wherever it is set.
 
 `CONTEXTNEST_CAPTURE_MIN_TURNS` (default `5`) is how many user turns must pass before an *ambient* capture pass may fire again — the clock starts at session start, so a short session is never interrupted by one. Explicit intent ("remember this") and corrections bypass it entirely. `CONTEXTNEST_CAPTURE_ALWAYS=1` bypasses both the heuristic and the cooldown.
