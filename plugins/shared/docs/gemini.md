@@ -1,8 +1,24 @@
 # Context Nest — Gemini CLI & Google Antigravity
 
-> **Status:** **Built.** Adapter for Google Antigravity (CLI, IDE, App), written against the [Antigravity hooks contract](https://antigravity.google/docs/hooks). Unit-tested with a fake `ctx`; validate in a live Antigravity session before relying on it. `node` must be on `PATH`.
+> **Status:** **Built.** The Antigravity plugin passes `agy plugin validate --strict` (1.6.1) and its hooks are unit-tested with a fake `ctx`. A signed-in Antigravity session is not tested yet. `node` must be on `PATH` for the hooks.
 
-Makes any Antigravity or Gemini session **vault-aware** (effort-toggled auto-retrieval) and **self-maintaining** (governed knowledge capture), driving the standard [`ctx`](../../../packages/cli) CLI directly without extra MCP setup.
+## Install
+
+**Antigravity:**
+
+```text
+agy plugin install https://github.com/PromptOwl/ContextNest/tree/main/plugins/shared
+```
+
+This installs the hosted MCP server, the skills, the rules and the hooks. To sign in, open `/plugin`, expand `contextnest` under **Installed**, and choose **Sign in**, or ask the agent to set up Context Nest on this computer.
+
+**Gemini CLI:**
+
+```text
+gemini extensions install https://github.com/PromptOwl/ContextNest
+```
+
+This installs the hosted MCP server and the rules, from `gemini-extension.json` in the repo root. Sign in with `/mcp auth contextnest`. It has no hooks and no skills.
 
 ---
 
@@ -28,13 +44,26 @@ Makes any Antigravity or Gemini session **vault-aware** (effort-toggled auto-ret
 
 ---
 
+## Marketplace commitments
+
+PromptOwl agrees to these when it submits the plugin, and `gemini-adapter.test.ts` tests the first two. Do not weaken them:
+
+- **No prompts uploaded by default.** The hooks search only the nests on this computer, unless the user sets `search_scope` to `all` or pins an online nest.
+- **No programs installed without permission.** The hooks never fall back to `npx`. Without `ctx` they do nothing.
+- **No remote instructions over local ones.** The rules say that the user and the workspace win over anything in a nest.
+
+---
+
 ## Directory Layout
 
 Antigravity reads these files in `plugins/shared/`, the plugin root that all agents but Claude Code share. It ignores the files of the other agents.
 
 ```text
 plugins/shared/
-├── plugin.json                    # Antigravity & Gemini plugin manifest
+├── plugin.json                    # Antigravity plugin manifest
+├── README.md                      # What users see in the Marketplace
+├── assets/icon.png                # Marketplace logo
+├── mcp_config.json                # The hosted MCP server (nest.promptowl.ai)
 ├── package.json                   # ESM module package spec
 ├── hooks.json                     # Antigravity hooks (SessionStart, PreInvocation, PostToolUse, Stop)
 ├── hooks/
@@ -60,6 +89,7 @@ The adapter respects the standard ContextNest environment variables:
 |---|---|---|
 | `CONTEXTNEST_RETRIEVAL_MODE` | `search` | Auto-retrieval effort: `off` \| `search` \| `query` \| `agent` |
 | `CONTEXTNEST_CAPTURE_MODE` | `explicit` | Capture policy: `off` \| `explicit` \| `propose` \| `auto` |
+| `CONTEXTNEST_SEARCH_SCOPE` | `local` | Nests the hooks search on their own: `local` (this computer) \| `all` (also online nests). A pinned vault is always searched |
 | `CONTEXTNEST_VAULT_ALIAS` | _(none)_ | Pinned vault alias (note: `_ALIAS`, not `CONTEXTNEST_VAULT`, which the CLI reads) |
 | `CONTEXTNEST_UNCLEAR_NEST` | `ask` | When no nest clearly fits a new note: `ask` \| `default` |
 | `CONTEXTNEST_CTX_COMMAND` | `ctx` | Path or name of the ContextNest CLI binary |
@@ -73,4 +103,7 @@ The adapter tests run with the plugin suite (`plugins/__tests__/gemini-adapter.t
 ```bash
 pnpm test plugins/__tests__/gemini-adapter.test.ts
 pnpm plugins:check
+agy plugin validate --strict plugins/shared
 ```
+
+`plugins/__tests__/portable-plugins.test.ts` checks the fields that the Marketplace needs. Keep the `version` in `plugin.json` and `gemini-extension.json` the same, and raise it for each release: Google serves its own copy of a listed plugin.

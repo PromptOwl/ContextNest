@@ -33,7 +33,8 @@ The sync also fills the skill bodies in `shared/skills/*` from `shared/prompts/*
 | --- | --- | --- | --- |
 | Claude Code | `ctx` CLI via skills + background agents (no hooks) | `claude-code/` | **Built** |
 | Codex | `ctx` CLI via lifecycle hooks (Claude-compatible) + skills + rules | `shared/.codex-plugin/plugin.json` | **Built** |
-| Gemini CLI & Antigravity | `ctx` CLI via lifecycle hooks + skills + rules | `shared/plugin.json`, `shared/hooks.json` | **Built** |
+| Antigravity | `ctx` CLI via lifecycle hooks + skills + rules + the hosted MCP server | `shared/plugin.json`, `shared/hooks.json`, `shared/mcp_config.json` | **Built** |
+| Gemini CLI | the hosted MCP server + rules (no hooks) | `gemini-extension.json` in the repo root | **Built** |
 | OpenCode | `ctx` CLI via in-process plugin hooks (OpenCode 1 and 2) + skills + rules | `shared/package.json` → `opencode/index.js` | **Built** |
 | Grok Build | `ctx` CLI via rules + skills (hook output is ignored) | `shared/skills/plugin.json` | **Built** |
 | Muse Code | `ctx` CLI via rules + skills (no hooks) | `shared/skills/`, installed by command | **Built** |

@@ -1,0 +1,12 @@
+{
+  "name": "contextnest",
+  "version": "1.1.0",
+  "description": "A shared, governed brain for your agents: finds your team's versioned notes when a question needs them, and saves what you ask it to remember.",
+  "contextFileName": "plugins/shared/rules/contextnest.md",
+  "mcpServers": {
+    "contextnest": {
+      "type": "http",
+      "url": "https://nest.promptowl.ai/mcp"
+    }
+  }
+}

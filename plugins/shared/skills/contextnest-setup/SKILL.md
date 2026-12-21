@@ -78,13 +78,13 @@ Run Step 3a first; its notes become the default. Then run Step 3b without `--set
 Tell the user what gets added, then follow the steps for their tool:
 
 - **Gemini CLI:**
+  - If the Context Nest extension is installed and the server is `https://nest.promptowl.ai`, skip the first command: the extension already includes the server.
   - Run `gemini mcp add --transport http --scope user contextnest "<server>/mcp"`.
   - Then tell the user to run `/mcp auth contextnest` and approve in the browser.
   - If the command rejects a flag, check `gemini mcp add --help`.
 - **Antigravity:**
-  - Copy `~/.gemini/antigravity/mcp_config.json` to `mcp_config.json.bak`. If the file exists but is not valid JSON, stop and tell the user.
-  - Add `"contextnest": { "serverUrl": "<server>/mcp" }` under `mcpServers`, keeping every other server.
-  - Then tell the user: Settings → Customizations → Refresh → **Authenticate** on contextnest.
+  - For `https://nest.promptowl.ai`, change no file: the plugin already includes the server. Tell the user to open `/plugin`, expand `contextnest` under **Installed**, choose **Sign in**, and approve in the browser. In the app, they sign in from the plugin's page.
+  - For a company server, copy `~/.gemini/config/mcp_config.json` to `mcp_config.json.bak`. If the file exists but is not valid JSON, stop and tell the user. Add `"contextnest": { "serverUrl": "<server>/mcp" }` under `mcpServers`, keeping every other server. Then tell the user to refresh the list and choose **Authenticate** on contextnest.
 - **Any other agent:**
   - Do not edit its config files. Tell the user to add an HTTP MCP server named `contextnest` with the URL `<server>/mcp` in the agent's MCP settings, then to sign in there.
 

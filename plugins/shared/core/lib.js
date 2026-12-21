@@ -102,6 +102,13 @@ export const VALID_CAPTURE_MODES = ["off", "explicit", "propose", "auto"];
  */
 export const VALID_UNCLEAR_NEST = ["ask", "default"];
 
+/**
+ * Which nests a hook may search on its own: `all`, or `local` (only nests on
+ * this computer, so no prompt leaves it unasked). A pinned vault is the user's
+ * own choice, so retrieval searches it in either scope.
+ */
+export const VALID_SEARCH_SCOPES = ["all", "local"];
+
 /** Recognized truthy / falsy spellings for the boolean auto_capture setting. */
 export const TRUTHY_VALUES = ["true", "1", "yes", "on"];
 export const FALSY_VALUES = ["false", "0", "no", "off"];
@@ -259,6 +266,11 @@ export function getConfig(env = process.env, opts = {}) {
           accept: (s) => VALID_UNCLEAR_NEST.includes(s),
         },
       ) || "ask",
+    searchScope:
+      pick("search_scope", ["CONTEXTNEST_SEARCH_SCOPE"], {
+        normalize: (s) => s.trim().toLowerCase(),
+        accept: (s) => VALID_SEARCH_SCOPES.includes(s),
+      }) || "all",
     // What /contextnest:setup recorded: "done", or "declined" for Not now. Read
     // from the settings files only; it stops the session-start setup message.
     setup:
@@ -298,8 +310,11 @@ export function getConfig(env = process.env, opts = {}) {
  * `opts.timeout` raises the default for a hook that may legitimately run long
  * (the sweep check); the env override still wins.
  *
+ * `opts.npx: false` removes the npx fallback, for an agent whose marketplace
+ * forbids downloading a program without asking the user.
+ *
  * @param {ReturnType<typeof getConfig>} config
- * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, timeout?: number, bundledCli?: string, cliPin?: string }} [opts]
+ * @param {{ cwd?: string, env?: NodeJS.ProcessEnv, timeout?: number, bundledCli?: string, cliPin?: string, npx?: boolean }} [opts]
  */
 export function makeExec(config, opts = {}) {
   const cwd = opts.cwd || process.cwd();
@@ -348,6 +363,7 @@ export function makeExec(config, opts = {}) {
     // (never rerun a real ctx failure through the fallback).
     if (res.code === "ENOENT" || res.code === "EINVAL" || (WIN32 && (res.status === 9009 || (res.status === 1 && !winCommandExists(config.ctxCommand))))) {
       if (existsSync(bundledCli)) return attempt(process.execPath, [bundledCli, ...args]);
+      if (opts.npx === false) return res;
       // The Claude plugin directory blocks an unpinned launcher. No pin means Gemini.
       const pin = opts.cliPin ?? bundledCliPin();
       return attempt("npx", ["-y", pin ? `${CLI_PACKAGE}@${pin}` : CLI_PACKAGE, ...args]);
@@ -412,9 +428,12 @@ export function listVaults(exec) {
   return Array.isArray(vaults) ? vaults : [];
 }
 
-/** Registry rows to SEARCH: everything but the `<server>/<nest>` rows its server row covers. */
-export function searchableVaults(vaults) {
-  return vaults.filter((v) => !v.parent);
+/**
+ * Registry rows to SEARCH: everything but the `<server>/<nest>` rows its server
+ * row covers, and, in the `local` scope, the online nests.
+ */
+export function searchableVaults(vaults, scope = "all") {
+  return vaults.filter((v) => !v.parent && (scope !== "local" || v.kind !== "remote"));
 }
 
 /**
@@ -546,7 +565,7 @@ export function vaultTargets(config, exec) {
   // server row already spans every one of its nests in one call (each hit
   // names its nest), so fanning out over them too would search twice — and
   // blow MAX_FANOUT_VAULTS on a server with dozens of partner nests.
-  const present = searchableVaults(listed);
+  const present = searchableVaults(listed, config.searchScope);
 
   const local = cwdVault(exec, present);
   const targets = [];
@@ -565,6 +584,9 @@ export function vaultTargets(config, exec) {
     if (isTmpVaultPath(v.path)) continue;
     take(v.alias);
   }
+  // `[null]` lets ctx pick its own default. In the `local` scope that default
+  // can be an online nest that was just left out, so search nothing instead.
+  if (targets.length === 0 && config.searchScope === "local" && listed.length > 0) return [];
   return targets.length === 0 ? [null] : targets;
 }
 

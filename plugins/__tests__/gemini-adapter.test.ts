@@ -86,6 +86,67 @@ describe("antigravity adapter", () => {
     expect(systemText(out)).toContain("nodes/auth");
   });
 
+  // The Marketplace commitments: no default-on upload of prompts, and no
+  // binaries installed without permission.
+  describe("Marketplace commitments", () => {
+    const online = { alias: "team", kind: "remote", url: "https://nest.promptowl.ai/mcp", isDefault: true };
+    const local = { alias: "main", kind: "local", path: "/notes/main", exists: true };
+    const searches = (vaults: object[], extraEnv: Record<string, string> = {}) => {
+      const calls: string[] = [];
+      run("PreInvocation", {
+        input: { conversationId: "c1", transcriptPath: transcript([user("how does auth work?")]) },
+        env: { ...env(), ...extraEnv },
+        exec: fakeExec([["vault list", vaults]], calls),
+        ledgerIo: fakeLedgerIo(),
+      });
+      return calls.filter((c) => c.startsWith("search")).map((c) => c.split("--vault ")[1] ?? null);
+    };
+
+    it("a prompt is searched on this computer only, by default", () => {
+      expect(searches([online, local])).toEqual(["main"]);
+      // Not even through ctx's own default, which here is the online nest.
+      expect(searches([online])).toEqual([]);
+    });
+
+    it("the user can opt in to online nests, or pin one", () => {
+      expect(searches([online, local], { CONTEXTNEST_SEARCH_SCOPE: "all" })).toEqual(["team", "main"]);
+      expect(searches([online, local], { CONTEXTNEST_VAULT_ALIAS: "team" })).toEqual(["team"]);
+    });
+
+    it("the sweep after an update sends nothing to other online nests", () => {
+      const calls: string[] = [];
+      const toolCall = { name: "run_command", args: { CommandLine: "ctx --vault main update nodes/a --body x" } };
+      run("PostToolUse", {
+        input: { conversationId: "c9", toolCall },
+        env: env(),
+        ledgerIo: fakeLedgerIo(),
+        exec: fakeExec([
+          ["vault list", [online, local]],
+          ["read nodes/a --raw --vault main", "---\nt: x\n---\nSessions live in Postgres."],
+          ["history nodes/a --json --vault main", { versions: [{ version: 1 }, { version: 2 }] }],
+          ["reconstruct nodes/a 1 --vault main", "---\nt: x\n---\nSessions live in Redis."],
+        ], calls),
+      });
+      expect(calls.some((c) => c.startsWith("search redis") && c.includes("--vault main"))).toBe(true);
+      expect(calls.filter((c) => c.includes("--vault team"))).toEqual([]);
+    });
+
+    it.skipIf(process.platform === "win32")("without ctx, the hooks download nothing through npx", () => {
+      const bin = mkdtempSync(join(SANDBOX, "bin-"));
+      const marker = join(bin, "npx-ran");
+      writeFileSync(join(bin, "npx"), `#!/bin/sh\n: > "${marker}"\necho "[]"\n`, { mode: 0o755 });
+      const input = JSON.stringify({ conversationId: "c", transcriptPath: transcript([user("how does auth work?")]) });
+      for (const event of ["SessionStart", "PreInvocation"]) {
+        execFileSync(process.execPath, [join(pluginDir, "hooks", "antigravity.js"), event], {
+          input,
+          encoding: "utf-8",
+          env: { PATH: bin, HOME: SANDBOX, CONTEXTNEST_CTX_COMMAND: "ctx-not-installed" },
+        });
+      }
+      expect(existsSync(marker)).toBe(false);
+    });
+  });
+
   it("PreInvocation: later model calls in the same turn do not search again", () => {
     const calls: string[] = [];
     const out = run("PreInvocation", {

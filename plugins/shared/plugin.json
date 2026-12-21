@@ -1,19 +1,22 @@
 {
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
   "name": "contextnest",
-  "version": "1.0.0",
-  "description": "Native Antigravity plugin for ContextNest: vault-aware retrieval, automatic capture, structure rule enforcement, and MCP tools via ctx CLI.",
+  "displayName": "Context Nest",
+  "version": "1.1.0",
+  "description": "A shared, governed brain for your agents: finds your team's versioned notes when a question needs them, and saves what you ask it to remember.",
+  "logo": "assets/icon.png",
+  "suggestedPrompts": [
+    "Set up Context Nest",
+    "What do our Context Nest notes say about this project?",
+    "Remember this decision in Context Nest"
+  ],
   "author": {
     "name": "PromptOwl",
-    "email": "support@promptowl.ai"
+    "email": "support@promptowl.ai",
+    "url": "https://promptowl.ai"
   },
-  "repository": "https://github.com/promptowl/contextnest",
+  "homepage": "https://www.contextnest.ai",
+  "repository": "https://github.com/PromptOwl/ContextNest",
   "license": "AGPL-3.0",
-  "keywords": [
-    "contextnest",
-    "memory",
-    "rag",
-    "governance",
-    "antigravity",
-    "promptowl"
-  ]
+  "keywords": ["context", "knowledge-base", "agent-memory", "governance", "markdown", "contextnest"]
 }
