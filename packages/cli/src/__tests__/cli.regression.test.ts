@@ -1684,6 +1684,49 @@ describe("[regression] ctx push", () => {
     }
   });
 
+  it("keeps metadata.construct on a hosted -> pull -> push round trip, and says which bad value it left out (PO-2043)", async () => {
+    // A document pulled from a hosted nest carries the block under
+    // metadata.construct (where the server stores it), not at the top.
+    runCtx(tmp, ["add", "nodes/agents/planner", "-t", "agent", "--title", "Planner", "--body", "Plan."]);
+    const file = join(tmp, "nodes", "agents", "planner.md");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf-8").replace(
+        /^type: agent$/m,
+        [
+          "type: agent",
+          "metadata:",
+          "  schedule: 0 9 * * 1",
+          "  model: claude-haiku-5-5",
+          "  construct:",
+          "    name: planner",
+          "    tools:",
+          "      - read_files",
+          "    drive: organization",
+          "    runs: 7",
+        ].join("\n"),
+      ),
+    );
+    const server = await startMockEngine((body) => ({
+      published: body.documents.length,
+      context_md_updated: false,
+      node_ids: [],
+    }));
+    try {
+      const res = await runCtxAsyncResult(tmp, [
+        "push", "--server", server.url, "--nest", "nest-1", "--key", "cnst_testkey", "--yes", "--include-drafts",
+      ]);
+      const body = server.lastBody() as { documents: Array<Record<string, unknown>> };
+      const planner = body.documents.find((d) => d.title === "Planner")!;
+      expect(planner.construct).toEqual({ name: "planner", tools: ["read_files"], drive: "organization" });
+      expect(planner.schedule).toBe("0 9 * * 1");
+      expect(planner.model).toBe("claude-haiku-5-5");
+      expect(res.stderr).toMatch(/nodes\/agents\/planner: runs was left out/);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("exits non-zero when a required connection option is missing", () => {
     const res = runCtxResult(tmp, ["push", "--nest", "n", "--key", "k"]);
     expect(res.status).not.toBe(0);
