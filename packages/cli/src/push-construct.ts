@@ -27,7 +27,18 @@ function asValue(v: unknown): Value | undefined {
   return undefined;
 }
 
-export function constructFields(frontmatter: Record<string, unknown>): {
+const objectOrEmpty = (v: unknown): Record<string, unknown> =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
+/**
+ * The extra push fields for one document. `onDropped` hears each construct
+ * key whose value is neither a string nor a list of strings, so the caller
+ * can say what did not leave the machine.
+ */
+export function constructFields(
+  frontmatter: Record<string, unknown>,
+  onDropped: (key: string) => void = () => {},
+): {
   construct?: Record<string, Value>;
   schedule?: string;
   model?: string;
@@ -35,12 +46,15 @@ export function constructFields(frontmatter: Record<string, unknown>): {
 } {
   const type = frontmatter.type;
   if (type !== "agent" && type !== "skill") return {};
-  const metadata = (frontmatter.metadata ?? {}) as Record<string, unknown>;
-  const stored = (metadata.construct ?? {}) as Record<string, unknown>;
+  const metadata = objectOrEmpty(frontmatter.metadata);
+  const stored = objectOrEmpty(metadata.construct);
   const construct: Record<string, Value> = {};
   for (const key of CONSTRUCT_KEYS) {
-    const v = asValue(frontmatter[key] ?? stored[key]);
-    if (v !== undefined) construct[key] = v;
+    const raw = frontmatter[key] ?? stored[key];
+    if (raw === undefined || raw === null) continue;
+    const v = asValue(raw);
+    if (v === undefined) onDropped(key);
+    else construct[key] = v;
   }
   const text = (v: unknown) => (v === undefined || v === null || v === "" ? undefined : String(v));
   const schedule = text(frontmatter.schedule ?? metadata.schedule);

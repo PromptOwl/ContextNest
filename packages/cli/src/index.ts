@@ -4308,7 +4308,9 @@ program
         tags: (doc.frontmatter.tags || []).map((t: string) => (t.startsWith("#") ? t : `#${t}`)),
         ...(folder ? { folder } : {}),
         // An agent or skill keeps its construct keys on the hosted copy (PO-2043).
-        ...constructFields(doc.frontmatter as unknown as Record<string, unknown>),
+        ...constructFields(doc.frontmatter as unknown as Record<string, unknown>, (key) =>
+          console.error(chalk.yellow(`  ${doc.id}: ${key} was left out (not a string or a list of strings)`)),
+        ),
       };
     });
 
