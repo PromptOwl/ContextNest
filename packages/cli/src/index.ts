@@ -2,6 +2,7 @@
  * contextnest-cli — Command-line tool for Context Nest vault operations.
  */
 
+import { constructFields } from "./push-construct.js";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -4306,6 +4307,8 @@ program
         type: doc.frontmatter.type || "document",
         tags: (doc.frontmatter.tags || []).map((t: string) => (t.startsWith("#") ? t : `#${t}`)),
         ...(folder ? { folder } : {}),
+        // An agent or skill keeps its construct keys on the hosted copy (PO-2043).
+        ...constructFields(doc.frontmatter as unknown as Record<string, unknown>),
       };
     });
 
