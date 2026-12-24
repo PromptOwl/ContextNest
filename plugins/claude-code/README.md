@@ -7,7 +7,7 @@ Context Nest is a context layer for Claude Code. It gives Claude a shared, gover
 /contextnest:setup
 ```
 
-Setup signs you in to nest.promptowl.ai (a free account works). Context Nest is open source under AGPL-3.0, and there's more at [promptowl.ai/contextnest](https://promptowl.ai/contextnest).
+Setup signs you in to nest.promptowl.ai (a free account works). The Context Nest CLI, core engine, and MCP server are open source under AGPL-3.0 (specification: Apache-2.0); Community Edition and the hosted platform at nest.promptowl.ai are separately licensed. More at [promptowl.ai/contextnest](https://promptowl.ai/contextnest).
 
 ## What it does
 

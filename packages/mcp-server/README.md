@@ -114,7 +114,7 @@ Name, description and input schema for each of these come from the engine's oper
 | `context_archive` | Archive a node: out of lists and retrieval, history kept (spec §1.13) |
 | `context_unarchive` | Bring an archived node back in the status it left |
 | `context_move` | Move a node to another folder with its history and any PDF |
-| `context_create` | Create a node. Mint your own `id`, keep it a draft with `publish: false`, set an initial `status`, record a `note`, or supply a full `skill` block |
+| `context_create` | Create a node. Mint your own `id`, set an initial `status`, record a `note`, or supply a full `skill` block. On new vaults (`review: 'on'`), writes are held as `pending_review` unless `publish: true` or `review: false` is passed. On `review: off` / legacy vaults, it publishes on create unless `publish: false` is passed |
 | `context_update` | Update a node — rename via `title`, set `status`, stamp an explicit `version`, clear a metadata key by sending `null`. Defaults to *not* publishing when `status` names a non-published state |
 | `context_publish` | Publish a node (bump version, seal checkpoint); takes a `note`, returns the `chain_hash` |
 | `context_delete` | Delete a node and its version history, recorded in the forget audit log (`purge: true` for none); returns the deleted node's `title` |
@@ -169,7 +169,7 @@ Registered and behaving exactly as before, so existing clients keep working. The
 | `read_document` | `context_get` |
 | `list_documents` | `context_list` |
 | `search` | `context_search` |
-| `resolve` | `context_resolve` |
+| `resolve` | `context_resolve` (deprecation message in `packages/mcp-server/src/index.ts` points to `context_query`) |
 | `read_version` | `context_reconstruct` |
 | `verify_integrity` | `context_verify` |
 | `create_document` | `context_create` |
@@ -207,6 +207,11 @@ The `resolve`, `search`, and `read_pack` tools support graph-aware queries:
 - **`hops`** (number, default: 2) — Controls traversal depth from matched documents. More hops = more context loaded, slower. Fewer hops = faster, less context.
 - **`full`** (boolean, default: false) — Bypass graph traversal and load all documents (legacy mode).
 
+### Node Types & Status Lifecycle
+
+- **Node types (`NODE_TYPES`, 15):** `document`, `snippet`, `glossary`, `persona`, `prompt`, `source`, `tool`, `reference`, `skill`, `agent`, `artifact`, `table`, `pdf`, `task`, `view`.
+- **Canonical statuses (`STATUSES`, 6):** 5 writable (`draft`, `pending_review`, `approved`, `published`, `rejected`) plus system-only `forgotten` (set only by `context_forget`). Legacy aliases are normalized case-insensitively on write; unknown values fall back to `draft`. `rejected` retires a node until revived with a writable status.
+
 ### Skill Nodes
 
 Agents can discover and use skill nodes — governed procedures with triggers, inputs, and guard rails:
@@ -240,7 +245,7 @@ The MCP server is one of four ways into the same vault — same file format, sam
 | **CLI** (`ctx`) | Build and query the vault from the terminal | [`@promptowl/contextnest-cli`](https://www.npmjs.com/package/@promptowl/contextnest-cli) |
 | **MCP server** | Agent access over the Model Context Protocol (this package) | [`@promptowl/contextnest-mcp-server`](https://www.npmjs.com/package/@promptowl/contextnest-mcp-server) |
 | **Engine** | Core library — parsing, storage, versioning, graph traversal | [`@promptowl/contextnest-engine`](https://www.npmjs.com/package/@promptowl/contextnest-engine) |
-| **PromptOwl cloud** | Hosted packs, SSO, approvals, role-scoped publishing | [promptowl.ai](https://promptowl.ai) |
+| **Community Edition / PromptOwl cloud** | Separately licensed: stewardship, RBAC review queues/approvals, self-approve settings, prime documents, deletion requests, SSO, and approved-only bodies served to AI | [promptowl.ai](https://promptowl.ai) |
 
 Drop the server into any MCP-capable agent — Claude Desktop, Claude Code, Cursor, Gemini CLI, Windsurf — to plug the same vault into your IDE or chat client.
 
