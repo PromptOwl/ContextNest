@@ -1,0 +1,25 @@
+{
+  "name": "contextnest",
+  "displayName": "Context Nest",
+  "version": "1.1.0",
+  "description": "A shared, governed brain for your agents: finds your team's versioned notes when a question needs them, and saves what you ask it to remember.",
+  "author": {
+    "name": "PromptOwl",
+    "email": "support@promptowl.ai"
+  },
+  "homepage": "https://www.contextnest.ai",
+  "repository": "https://github.com/PromptOwl/ContextNest",
+  "license": "AGPL-3.0",
+  "keywords": [
+    "context",
+    "knowledge-base",
+    "agent-memory",
+    "governance",
+    "markdown",
+    "contextnest"
+  ],
+  "logo": "assets/icon.png",
+  "rules": ["./rules/contextnest.mdc"],
+  "skills": "./skills/",
+  "mcpServers": "./mcp.json"
+}

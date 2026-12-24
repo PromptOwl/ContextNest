@@ -15,7 +15,7 @@ Take the user from "plugin installed" to "the assistant has a notes folder it us
 
 Paths below use `~` for the user's home folder (`%USERPROFILE%` on Windows).
 
-**Agent.** This skill runs in more than one coding agent. Where a step names an agent, use the part for the one you run in. Grok Build, Muse Code and Zed have no hooks, so nothing runs on its own there: tell the user that you check the notes when the rules say to, and leave out the settings file in Step 4.
+**Agent.** This skill runs in more than one coding agent. Where a step names an agent, use the part for the one you run in. Grok Build, Muse Code, Zed and Cursor have no Context Nest hooks, so nothing runs on its own there: tell the user that you check the notes when the rules say to, and leave out the settings file in Step 4.
 
 ## Step 1 — see what is already set up
 
@@ -77,6 +77,9 @@ Run Step 3a first; its notes become the default. Then run Step 3b without `--set
 
 Tell the user what gets added, then follow the steps for their tool:
 
+- **Cursor:**
+  - For `https://nest.promptowl.ai`, change no file: the plugin already includes the server. Tell the user to open **Customize**, sign in to the `contextnest` MCP server, and approve in the browser.
+  - For a company server, follow **Any other agent** below.
 - **Gemini CLI:**
   - Run `gemini mcp add --transport http --scope user contextnest "<server>/mcp"`.
   - Then tell the user to run `/mcp auth contextnest` and approve in the browser.

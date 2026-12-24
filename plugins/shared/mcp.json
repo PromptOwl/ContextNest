@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "contextnest": {
+      "url": "https://nest.promptowl.ai/mcp"
+    }
+  }
+}
