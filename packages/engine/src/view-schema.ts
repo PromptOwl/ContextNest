@@ -160,7 +160,8 @@ const dataSelectSchema = z
  * One of the two `data` arms, chosen by `select`: a block that names `select`
  * is task-bound and may carry nothing of the binding arm, and the reverse. A
  * real union, so a JSON Schema of the view (MCP tool inputs) shows both arms;
- * a refusal reports the issues of the arm the block chose, not the union's.
+ * a refusal reports the issues of the arm the block chose, not the union's,
+ * each behind its field name (the union's own path stops at `data`).
  */
 const dataSchema = z.union([dataSelectSchema, dataBindingSchema], {
   errorMap: (issue, ctx) => {
@@ -168,7 +169,9 @@ const dataSchema = z.union([dataSelectSchema, dataBindingSchema], {
     const value = ctx.data as unknown;
     const isSelect = typeof value === "object" && value !== null && "select" in value;
     const arm = issue.unionErrors[isSelect ? 0 : 1];
-    return { message: arm ? arm.issues.map((i) => i.message).join("; ") : ctx.defaultError };
+    if (!arm) return { message: ctx.defaultError };
+    const named = arm.issues.map((i) => [...i.path.slice(issue.path.length), i.message].join(": "));
+    return { message: named.join("; ") };
   },
 });
 
