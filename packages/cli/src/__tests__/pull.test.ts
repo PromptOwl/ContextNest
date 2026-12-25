@@ -23,6 +23,7 @@ interface FakeNode {
   body: string;
   versions: number[];
   approved?: number | null;
+  metadata?: Record<string, unknown>;
 }
 
 let nodes: Record<string, FakeNode> = {};
@@ -45,7 +46,7 @@ vi.mock("@promptowl/contextnest-engine", async (importOriginal) => {
           const n = nodes[input.id as string];
           if (!n) throw new actual.ContextNestError(`Node not found: ${input.id}`, "DOCUMENT_NOT_FOUND");
           if (op === "context_get") {
-            return { id: input.id, frontmatter: { title: n.title, type: n.type ?? "document", tags: n.tags }, body: n.body };
+            return { id: input.id, frontmatter: { title: n.title, type: n.type ?? "document", tags: n.tags, metadata: n.metadata }, body: n.body };
           }
           if (op === "context_versions") {
             return {
@@ -68,6 +69,7 @@ const { parseRecipeManifest, planPull, applyPull, extractYamlBlock, skillBlockFr
   "../pull.js"
 );
 const { remoteFetchRecipe } = await import("../remote.js");
+const { constructFields } = await import("../push-construct.js");
 
 const target = { alias: "recipes", spec: { transport: "stdio", command: "node" } as RemoteNestSpec };
 
@@ -307,6 +309,21 @@ describe("pull — fresh vault", () => {
     const pack = readFileSync(join(root, "packs", "test-pack.yml"), "utf-8");
     expect(pack).toContain('id: "test-pack"');
     expect(pack).toContain('- "nodes/methodologies/method"');
+  });
+
+  it("keeps an agent's construct, schedule and model, so the next push sends them again (PO-2043)", async () => {
+    const stored = {
+      schedule: "0 9 * * 1",
+      model: "claude-haiku-5-5",
+      construct: { name: "planner", tools: ["read_files"], drive: "organization" },
+    };
+    Object.assign(nodes["nodes/org/spine/method"], { type: "agent", metadata: { ...stored, owners: ["*"] } });
+    await applyPull(storage, await planPull(storage, await remoteFetchRecipe(target, "test")));
+
+    const pulled = doc("nodes/methodologies/method");
+    expect(validateDocument(pulled).errors).toEqual([]);
+    expect(pulled.frontmatter.metadata).toEqual({ ...stored, pulled_from: expect.any(Object) });
+    expect(constructFields(pulled.frontmatter)).toEqual(stored);
   });
 
   it("plans without writing (what --dry-run prints)", async () => {

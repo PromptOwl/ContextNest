@@ -1,0 +1,17 @@
+{
+  "name": "contextnest",
+  "owner": {
+    "name": "PromptOwl",
+    "email": "support@promptowl.ai"
+  },
+  "metadata": {
+    "description": "Context Nest plugins for coding agents — cited retrieval and governed knowledge capture."
+  },
+  "plugins": [
+    {
+      "name": "contextnest",
+      "source": "plugins/shared",
+      "description": "A shared, governed brain for your agents: finds your team's versioned notes when a question needs them, and saves what you ask it to remember."
+    }
+  ]
+}

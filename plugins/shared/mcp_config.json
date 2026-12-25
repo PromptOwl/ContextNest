@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "nest": {
+      "serverUrl": "https://nest.promptowl.ai/mcp"
+    }
+  }
+}

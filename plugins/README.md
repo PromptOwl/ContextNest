@@ -14,7 +14,7 @@ plugins/
 
 `plugins/shared/core/*.js` is pure (stdin/env in, hook-output JSON out, shelling to `ctx`) and imports no agent-specific API.
 
-**One directory serves six agents.** Codex, Gemini/Antigravity, OpenCode, Grok Build, Muse Code and Zed all read `plugins/shared/` in place. Each agent has only a manifest, a hook map or an install step that points at the same `core/`, `skills/` and `rules/`. There is no copy for an agent, so there is nothing to keep in sync. To add an agent, add its manifest or adapter to `plugins/shared/`. Do not add a directory.
+**One directory serves seven agents.** Codex, Gemini/Antigravity, OpenCode, Grok Build, Muse Code, Zed and Cursor all read `plugins/shared/` in place. Each agent has only a manifest, a hook map or an install step that points at the same `core/`, `skills/` and `rules/`. There is no copy for an agent, so there is nothing to keep in sync. To add an agent, add its manifest or adapter to `plugins/shared/`. Do not add a directory.
 
 **Claude Code keeps its own directory.** It runs capture and curation as background agents, not as skills, and it loads every skill in its plugin root. It ships no hooks, because the Claude plugin directory accepts command hooks only from Verified organizations: the `check-notes` and `keep-notes` skills stand in for automatic retrieval and capture, so it needs no copy of the core. An installed Claude plugin cannot read files outside its own directory, so `plugins/claude-code/` holds a vendored copy of each agent prompt:
 
@@ -33,10 +33,12 @@ The sync also fills the skill bodies in `shared/skills/*` from `shared/prompts/*
 | --- | --- | --- | --- |
 | Claude Code | `ctx` CLI via skills + background agents (no hooks) | `claude-code/` | **Built** |
 | Codex | `ctx` CLI via lifecycle hooks (Claude-compatible) + skills + rules | `shared/.codex-plugin/plugin.json` | **Built** |
-| Gemini CLI & Antigravity | `ctx` CLI via lifecycle hooks + skills + rules | `shared/plugin.json`, `shared/hooks.json` | **Built** |
+| Antigravity | `ctx` CLI via lifecycle hooks + skills + rules + the hosted MCP server | `shared/plugin.json`, `shared/hooks.json`, `shared/mcp_config.json` | **Built** |
+| Gemini CLI | the hosted MCP server + rules (no hooks) | `gemini-extension.json` in the repo root | **Built** |
 | OpenCode | `ctx` CLI via in-process plugin hooks (OpenCode 1 and 2) + skills + rules | `shared/package.json` → `opencode/index.js` | **Built** |
 | Grok Build | `ctx` CLI via rules + skills (hook output is ignored) | `shared/skills/plugin.json` | **Built** |
 | Muse Code | `ctx` CLI via rules + skills (no hooks) | `shared/skills/`, installed by command | **Built** |
 | Zed | `ctx` CLI via rules + skills (no hooks) | `shared/skills/`, copied by the user | **Built** |
+| Cursor | the hosted MCP server + `ctx` CLI via rules + skills (no hooks) | `shared/.cursor-plugin/plugin.json`, `shared/mcp.json` | **Built** |
 
 See [`claude-code/README.md`](claude-code/README.md) and [`shared/docs/`](shared/docs) for the install steps of each agent.

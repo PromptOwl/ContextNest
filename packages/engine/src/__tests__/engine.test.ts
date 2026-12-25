@@ -874,6 +874,24 @@ describe("Selector Evaluator", () => {
       expect(doc.frontmatter.source?.server).toBe("jira");
     }
   });
+
+  it("accepts bare node ids in pack includes and excludes", async () => {
+    // Starter packs write `- nodes/<id>`; this used to throw
+    // `URI must start with contextnest://` and break `pack:<id>`.
+    const bare = new PackLoader([
+      {
+        id: "bare",
+        label: "Bare ids",
+        includes: ["nodes/api-design", "nodes/architecture-overview"],
+        excludes: ["nodes/architecture-overview"],
+      },
+    ]);
+    const results = await evaluate(parseSelector("pack:bare"), {
+      resolver,
+      packLoader: (id) => bare.get(id),
+    });
+    expect(results.map((d) => d.id)).toEqual(["nodes/api-design"]);
+  });
 });
 
 // ─── Index Generation Tests ───────────────────────────────────────────────────

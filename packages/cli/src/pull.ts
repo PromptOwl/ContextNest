@@ -651,6 +651,10 @@ export interface SourceNode {
   description?: string;
   type?: string;
   tags?: string[];
+  /** Agent and skill only: what `constructFields` reads, kept under `metadata`. */
+  construct?: Record<string, string | string[]>;
+  schedule?: string;
+  model?: string;
   body: string;
   version: number | null;
 }
@@ -733,6 +737,9 @@ function buildDocument(
     status: "draft",
     derived_from: [sourceUri(fetched.namespace, source.id)],
     metadata: {
+      ...(source.schedule ? { schedule: source.schedule } : {}),
+      ...(source.model ? { model: source.model } : {}),
+      ...(source.construct ? { construct: source.construct } : {}),
       pulled_from: {
         nest: fetched.namespace,
         id: source.id,
