@@ -1684,9 +1684,9 @@ describe("[regression] ctx push", () => {
     }
   });
 
-  it("keeps metadata.construct on a hosted -> pull -> push round trip, and says which bad value it left out (PO-2043)", async () => {
-    // A document pulled from a hosted nest carries the block under
-    // metadata.construct (where the server stores it), not at the top.
+  it("sends a block stored under metadata.construct, and says which bad value it left out (PO-2043)", async () => {
+    // The form a hosted nest stores and `ctx pull` writes. The pull half is
+    // covered in pull.test.ts.
     runCtx(tmp, ["add", "nodes/agents/planner", "-t", "agent", "--title", "Planner", "--body", "Plan."]);
     const file = join(tmp, "nodes", "agents", "planner.md");
     writeFileSync(

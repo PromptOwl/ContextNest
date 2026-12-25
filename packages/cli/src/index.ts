@@ -2,7 +2,6 @@
  * contextnest-cli — Command-line tool for Context Nest vault operations.
  */
 
-import { constructFields } from "./push-construct.js";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -217,6 +216,7 @@ import {
   exitCodeFor,
   type TerminalOutcome,
 } from "./push-confirm.js";
+import { constructFields } from "./push-construct.js";
 
 /** Commander collector for repeatable `--client key=value` flags. */
 function collectClientPair(value: string, previous: string[]): string[] {
@@ -4308,8 +4308,8 @@ program
         tags: (doc.frontmatter.tags || []).map((t: string) => (t.startsWith("#") ? t : `#${t}`)),
         ...(folder ? { folder } : {}),
         // An agent or skill keeps its construct keys on the hosted copy (PO-2043).
-        ...constructFields(doc.frontmatter as unknown as Record<string, unknown>, (key) =>
-          console.error(chalk.yellow(`  ${doc.id}: ${key} was left out (not a string or a list of strings)`)),
+        ...constructFields(doc.frontmatter, (key, reason) =>
+          console.error(chalk.yellow(`  ${doc.id}: ${key} was left out (${reason})`)),
         ),
       };
     });
