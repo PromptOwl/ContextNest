@@ -1,5 +1,16 @@
 # @promptowl/contextnest-engine
 
+## 3.9.0
+
+### Minor Changes
+
+- 846d36b: A view's `data` block can now bind to tasks: `data: {select, fields?, limit?, board?}` sits beside the unchanged `{binding, as?}` form, and the two never mix. `fields` takes at most 16 distinct names from the new `VIEW_TASK_FIELDS` export; `columns`, `rank_key` and `rank` need a `board`. `list` blocks also accept the task fields in `VIEW_LIST_TASK_FIELDS`. Layouts from 3.7 and 3.8 validate unchanged. In TypeScript, a view block's `data` is now a union of the two forms, so narrow it (`"binding" in block.data`) before you read `binding`.
+
+### Patch Changes
+
+- 233f646: `ctx move` and `context_move` keep the destination folder name as you type it, as `ctx add` does. Before, `ctx move <doc> "team notes"` moved the document to `team-notes`, so you could not move a document into an existing folder whose name has spaces or capitals. A folder path that contains `..` is now refused.
+- 679b652: Pack `includes` and `excludes` entries accept a bare node id (`nodes/<id>` or `sources/<id>`), the same shorthand a selector accepts. Before, a bare id failed with `Invalid contextnest:// URI … URI must start with contextnest://`, so `pack:<id>` broke on every pack that `ctx init --starter` writes. Full `contextnest://` URIs work as before. Any other entry is still refused.
+
 ## 3.8.0
 
 ### Minor Changes
