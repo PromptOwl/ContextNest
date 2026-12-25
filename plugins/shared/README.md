@@ -1,66 +1,76 @@
-# Context Nest shared plugin
+# Context Nest
 
-**This directory is the single source of truth, and it is the plugin itself for seven agents.** Codex, Gemini/Antigravity, OpenCode, Grok Build, Muse Code, Zed and Cursor read it in place. Each one has a manifest, a hook map or an install step that points at the same `core/`, `skills/` and `rules/`, so no agent has a copy.
+Context Nest gives your agent a shared, governed brain: versioned markdown notes that you or your team keep. The agent finds the notes a question needs, cites them, and saves what you ask it to remember.
 
-Claude Code is the exception. It keeps `plugins/claude-code/`, and `pnpm plugins:sync` vendors `core/` and the prompt bodies into it. Edit here, then run the sync from the repo root.
+Your notes can live online at [nest.promptowl.ai](https://nest.promptowl.ai), on your own computer, or both.
 
-## What each agent reads
+## Before you start
 
-| Agent | Entry point | Then uses | Install steps |
-| --- | --- | --- | --- |
-| Codex | `.codex-plugin/plugin.json` | `hooks/codex-hooks.json` → `hooks/codex.js`, `core/`, `skills/`, `rules/` | [docs/codex.md](docs/codex.md) |
-| Gemini CLI & Antigravity | `plugin.json`, `hooks.json` | `hooks/antigravity.js`, `core/`, `skills/`, `rules/` | [docs/gemini.md](docs/gemini.md) |
-| OpenCode | `package.json` (`main`) | `opencode/index.js`, `opencode/adapter.js`, `core/`, `skills/`, `rules/` | [docs/opencode.md](docs/opencode.md) |
-| Grok Build | `skills/plugin.json` | `skills/`; the user copies `rules/contextnest.md` into `AGENTS.md` | [docs/grok.md](docs/grok.md) |
-| Muse Code | `muse skills install` | `skills/`; the user copies `rules/contextnest.md` into `AGENTS.md` | [docs/muse.md](docs/muse.md) |
-| Zed | The user copies the folders | `skills/`; the user copies `rules/contextnest.md` into `AGENTS.md` | [docs/zed.md](docs/zed.md) |
-| Cursor | `.cursor-plugin/plugin.json` | `mcp.json`, `skills/`, `rules/contextnest.mdc` | [docs/cursor.md](docs/cursor.md) |
+- **Online notes:** a nest.promptowl.ai account. A free account works.
+- **Notes on this computer, and automatic checks of them:** Node 20 or later and the `ctx` command-line tool. Setup offers to install `ctx`.
 
-Rules for this directory:
+## Install in Antigravity
 
-- **Do not add a directory or a copy for an agent.** Add its manifest or adapter here, and point it at the files that exist.
-- **Do not add `hooks/hooks.json`.** Claude Code, Grok Build and Gemini CLI load that path without being told to. Name a hook map after its agent, and name it in that agent's manifest.
-- **Keep adapters out of `core/`.** The sync copies all of `core/` into the Claude Code plugin.
+```text
+agy plugin install https://github.com/PromptOwl/ContextNest/tree/main/plugins/shared
+```
 
-## Contents
+Then connect your notes:
 
-| Path | What it is |
+- **Online:** in the CLI, open `/plugin`, expand `contextnest` under **Installed**, and choose **Sign in**. In the app, sign in from the plugin's page. Approve in the browser.
+- **On this computer:** ask the agent to "set up Context Nest". It asks one question and creates the folder.
+
+For Gemini CLI, see [docs/gemini.md](docs/gemini.md). For other agents, see [docs](docs).
+
+## Try it
+
+- "What do our Context Nest notes say about this project?"
+- "Remember this decision in Context Nest."
+- "We changed the refund window to 30 days. Update our notes."
+
+## What is included
+
+| Part | What it does |
 | --- | --- |
-| `core/lib.js` | Config from env, the `ctx` runner (with `npx` fallback), vault selection, JSON helpers, the hook IO shell. |
-| `core/retrieve.js` | `UserPromptSubmit` handler — effort-toggled retrieval, and the single place a parked job is dispatched. |
-| `core/session-start.js` | `SessionStart` handler — injects a compact vault overview, or a warning if `ctx` is missing. |
-| `core/capture-gate.js` | `Stop` handler — decides whether to touch the vault and parks the job; never blocks the turn. |
-| `core/signals.js` | Pure transcript classifiers: the last real user message, explicit capture intent, correction intent. |
-| `core/ledger.js` | Per-session state under `~/.contextnest/plugin-state/` — the ambient-capture cooldown and the parked job queue. |
-| `core/sweep-check.js` | `PostToolUse` handler — after a `ctx update`, finds nodes in any nest still carrying the removed value. |
-| `prompts/retriever.md` | Body of the retriever agent (digest mode + scout mode for writes). |
-| `prompts/capture.md` | Body of the capture agent (the capture ladder). |
-| `prompts/curate.md` | Body of the curator agent (the change and escalation ladders). |
-| `prompts/recall.md` | Body of the Claude Code manual recall skill. |
-| `prompts/structure.md` | Body of the structure skill. |
-| `rules/contextnest.md` | The operating rules, with the agent → skill map. Antigravity loads the file, the Codex and OpenCode adapters inject it, and Grok, Muse and Zed users copy it into `AGENTS.md`. |
-| `skills/<name>/SKILL.md` | The skills every agent reads. The sync fills the bodies of `contextnest-recall`, `-capture`, `-curate` and `-structure` from `prompts/`; `contextnest-setup` is written by hand. |
-| `hooks/codex.js`, `hooks/antigravity.js` | Adapters from each agent's hook contract to `core/`. |
-| `opencode/` | The OpenCode in-process plugin: one engine for the OpenCode 1 and 2 APIs. |
-| `docs/` | Install steps for each agent. |
+| MCP server `nest` | Reads and writes your online notes after you sign in. |
+| Skill `contextnest-setup` | Connects your notes, online or on this computer. |
+| Skill `contextnest-recall` | Finds notes on a topic and answers with citations. |
+| Skill `contextnest-capture` | Saves what you ask to keep. |
+| Skill `contextnest-curate` | Lands a correction in every note that has the old fact. |
+| Skill `contextnest-structure` | Shows the folder and naming rules of a set of notes. |
+| Rule `contextnest` | Tells the agent when to check your notes and how to cite them. |
+| Hooks | Check the notes on this computer automatically. See the next section. |
 
-## Design contract
+## What runs on its own
 
-- **Pure + testable.** Each `core/*.js` module exports `run({ input, env, exec })` (a pure function returning the hook output object, or `null` to do nothing) plus a thin IO shell guarded by `isMain(import.meta.url)`. Unit tests call `run()` with a fake `exec`; no subprocess required. `capture-gate.js` takes injected transcript and ledger readers for the same reason, so its decision is tested without a filesystem.
-- **Decisions live in code, judgement lives in prompts.** *Whether* to engage the vault is a pure function here; *what* to write is the agent's call, guided by the ladders in `prompts/`. Keeping the gate out of the prompt is what makes the quiet behaviour testable.
-- **Agent-agnostic.** Nothing imports a Claude API. Config is read from `CLAUDE_PLUGIN_OPTION_*` with `CONTEXTNEST_*` fallbacks, so other agents can feed the same values without Claude's `userConfig` mechanism.
-- **Zero runtime deps.** Plain Node ≥ 20 ESM, no `jq`, cross-platform.
+The hooks use the Context Nest command-line tool, `ctx`. If `ctx` is not installed, they do nothing, and they never download it. The agent can still use your online notes through the MCP server. To add `ctx`, ask the agent to set up Context Nest, or run `npm install -g @promptowl/contextnest-cli`.
 
-## Config (environment)
+With `ctx` installed:
 
-| Setting | Claude userConfig env | Generic fallback | Default |
-| --- | --- | --- | --- |
-| Retrieval mode | `CLAUDE_PLUGIN_OPTION_RETRIEVAL_MODE` | `CONTEXTNEST_RETRIEVAL_MODE` | `search` |
-| Capture mode | `CLAUDE_PLUGIN_OPTION_CAPTURE_MODE` | `CONTEXTNEST_CAPTURE_MODE` | `propose` |
-| Auto-capture *(deprecated)* | `CLAUDE_PLUGIN_OPTION_AUTO_CAPTURE` | `CONTEXTNEST_AUTO_CAPTURE` | `true` → `propose` |
-| Pinned vault | `CLAUDE_PLUGIN_OPTION_VAULT` | `CONTEXTNEST_VAULT_ALIAS` | _(none → agent decides)_ |
-| ctx binary | `CLAUDE_PLUGIN_OPTION_CTX_COMMAND` | `CONTEXTNEST_CTX_COMMAND` | `ctx` |
+- **When a session starts:** they list the notes you have connected.
+- **On each prompt:** they search the notes on this computer and give the matches to the agent.
+- **After the agent updates a note with `ctx`:** they look for other notes, on this computer or in the same nest, that still have the old fact.
+- **When the agent finishes:** they check if you asked to save or correct something. If you did, the agent handles it on your next prompt.
 
-`capture_mode` is `off` | `propose` | `auto`. It supersedes the `auto_capture` boolean, which is still read for existing installs (`true` → `propose`, `false` → `off`); an explicit mode wins wherever it is set.
+Change this in `~/.contextnest/plugin-settings.json`:
 
-`CONTEXTNEST_CAPTURE_MIN_TURNS` (default `5`) is how many user turns must pass before an *ambient* capture pass may fire again — the clock starts at session start, so a short session is never interrupted by one. Explicit intent ("remember this") and corrections bypass it entirely. `CONTEXTNEST_CAPTURE_ALWAYS=1` bypasses both the heuristic and the cooldown.
+| Setting | Value | Result |
+| --- | --- | --- |
+| `retrieval_mode` | `off` | No search on each prompt. |
+| `capture_mode` | `off` | No save check and no search after an update. |
+| `search_scope` | `all` | The automatic searches include your online notes. |
+| `vault` | the name of one set of notes | The search on each prompt uses only those notes, online or not. |
+
+## What it sends
+
+- **Your prompts:** the hooks do not send them to nest.promptowl.ai unless you set `search_scope` to `all` or choose online notes in `vault`.
+- **Online notes:** when the agent uses them, its searches, reads and writes go to nest.promptowl.ai, after you sign in.
+- **Notes on this computer:** Context Nest does not upload them unless you choose to put them online.
+- **The agent:** notes that it reads become part of your conversation.
+
+## Help
+
+- Problems and questions: [GitHub issues](https://github.com/PromptOwl/ContextNest/issues) or support@promptowl.ai
+- [Privacy policy](https://promptowl.ai/privacy-policy) and [terms of service](https://promptowl.ai/terms-of-service)
+- License: AGPL-3.0
+- To change this plugin, read [docs/development.md](docs/development.md).

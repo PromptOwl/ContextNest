@@ -77,11 +77,19 @@ const inject = (text) => (text ? { injectSteps: [{ systemMessage: text }] } : {}
 const contextOf = (out) => out?.hookSpecificOutput?.additionalContext;
 
 /**
+ * The Antigravity Marketplace forbids uploading prompts by default, so the
+ * hooks search only the nests on this computer unless the user opts in
+ * (`search_scope: "all"`) or pins an online nest.
+ */
+const withDefaults = (env) => ({ ...env, CONTEXTNEST_SEARCH_SCOPE: env.CONTEXTNEST_SEARCH_SCOPE || "local" });
+
+/**
  * @param {string} event Antigravity hook event name
  * @param {{input:any, env:NodeJS.ProcessEnv, exec:Function, ledgerIo?:object}} ctx
  * @returns {object} the hook's stdout JSON
  */
-export function run(event, { input, env, exec, ledgerIo = {} }) {
+export function run(event, { input, env: rawEnv, exec, ledgerIo = {} }) {
+  const env = withDefaults(rawEnv);
   const sessionId = input?.conversationId;
 
   if (event === "SessionStart") return inject(contextOf(sessionStart({ env, exec })));
@@ -146,7 +154,7 @@ if (isMain(import.meta.url)) {
       const input = raw ? safeJson(raw, {}) : {};
       const env = process.env;
       const timeout = event === "PostToolUse" ? SWEEP_CTX_TIMEOUT_MS : undefined;
-      const exec = makeExec(getConfig(env), { cwd: input.workspacePaths?.[0] || process.cwd(), env, timeout });
+      const exec = makeExec(getConfig(env), { cwd: input.workspacePaths?.[0] || process.cwd(), env, timeout, npx: false });
       out = run(event, { input, env, exec });
     } catch (err) {
       process.stderr.write(`[contextnest] antigravity ${event} hook error: ${err?.message || err}\n`);

@@ -21,9 +21,9 @@ Paths below use `~` for the user's home folder (`%USERPROFILE%` on Windows).
 
 Check quietly:
 
-1. **CLI.** Run `ctx --version`; if that is not found, try `npx -y @promptowl/contextnest-cli@latest --version`. Use whichever works as `<ctx>`.
+1. **CLI.** Run `ctx --version`. If it works, `<ctx>` is `ctx`.
    - If the version is below 3.2.0 (no `login`), offer `npm i -g @promptowl/contextnest-cli@latest`.
-   - If neither works, offer `npm i -g @promptowl/contextnest-cli` (Node ≥ 20, no admin rights). If the user declines or it fails, go to Step 3d.
+   - If it is not found, download nothing, not even through `npx`. Skip check 2, and see **Install the CLI** in Step 3.
 2. **Vaults.** Run `<ctx> vault list --json` and `<ctx> login --list --json`.
 3. **MCP.** Check whether ContextNest MCP tools (e.g. `nest_index`, `context_search`) are already available to you.
 
@@ -47,7 +47,11 @@ Ask in one message and accept a short reply ("1", or "defaults"):
 3. **Both.**
 4. **Not now.**
 
-Before connecting anything, say once: "Nothing leaves this computer unless you choose to put it online." Ask no other questions. The assistant checks the notes on each prompt and saves only when the user asks or corrects something; say at the end how to change that.
+Before connecting anything, say once: "Nothing leaves this computer unless you choose to put it online." Ask no other questions, except before an install. The assistant checks the notes on each prompt and saves only when the user asks or corrects something; say at the end how to change that.
+
+## Step 3 — install the CLI, only if `ctx` was not found
+
+**Install the CLI.** Ask first: "This needs the Context Nest command-line tool. May I install it with `npm i -g @promptowl/contextnest-cli`?" (Node ≥ 20, no admin rights). Run it only after a yes, then use `ctx` as `<ctx>`. If the user declines or it fails, say that notes on this computer need this tool, and go to Step 3d only if they chose, or now agree to, online notes.
 
 ## Step 3a — on this computer
 
@@ -81,13 +85,13 @@ Tell the user what gets added, then follow the steps for their tool:
   - For `https://nest.promptowl.ai`, change no file: the plugin already includes the server. Tell the user to open **Customize**, sign in to the `contextnest` MCP server, and approve in the browser.
   - For a company server, follow **Any other agent** below.
 - **Gemini CLI:**
+  - If the Context Nest extension is installed and the server is `https://nest.promptowl.ai`, skip the first command: the extension already includes the server.
   - Run `gemini mcp add --transport http --scope user contextnest "<server>/mcp"`.
   - Then tell the user to run `/mcp auth contextnest` and approve in the browser.
   - If the command rejects a flag, check `gemini mcp add --help`.
 - **Antigravity:**
-  - Copy `~/.gemini/antigravity/mcp_config.json` to `mcp_config.json.bak`. If the file exists but is not valid JSON, stop and tell the user.
-  - Add `"contextnest": { "serverUrl": "<server>/mcp" }` under `mcpServers`, keeping every other server.
-  - Then tell the user: Settings → Customizations → Refresh → **Authenticate** on contextnest.
+  - For `https://nest.promptowl.ai`, change no file: the plugin already includes the server. Tell the user to open `/plugin`, expand `contextnest` under **Installed**, choose **Sign in**, and approve in the browser. In the app, they sign in from the plugin's page.
+  - For a company server, copy `~/.gemini/config/mcp_config.json` to `mcp_config.json.bak`. If the file exists but is not valid JSON, stop and tell the user. Add `"contextnest": { "serverUrl": "<server>/mcp" }` under `mcpServers`, keeping every other server. Then tell the user to refresh the list and choose **Authenticate** on contextnest.
 - **Any other agent:**
   - Do not edit its config files. Tell the user to add an HTTP MCP server named `contextnest` with the URL `<server>/mcp` in the agent's MCP settings, then to sign in there.
 
