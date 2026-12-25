@@ -216,6 +216,7 @@ import {
   exitCodeFor,
   type TerminalOutcome,
 } from "./push-confirm.js";
+import { constructFields } from "./push-construct.js";
 
 /** Commander collector for repeatable `--client key=value` flags. */
 function collectClientPair(value: string, previous: string[]): string[] {
@@ -4306,6 +4307,10 @@ program
         type: doc.frontmatter.type || "document",
         tags: (doc.frontmatter.tags || []).map((t: string) => (t.startsWith("#") ? t : `#${t}`)),
         ...(folder ? { folder } : {}),
+        // An agent or skill keeps its construct keys on the hosted copy (PO-2043).
+        ...constructFields(doc.frontmatter, (key, reason) =>
+          console.error(chalk.yellow(`  ${doc.id}: ${key} was left out (${reason})`)),
+        ),
       };
     });
 
