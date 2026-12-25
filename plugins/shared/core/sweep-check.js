@@ -32,6 +32,7 @@ import {
   getConfig,
   isMain,
   listVaults,
+  isVaultRegistered,
   searchableVaults,
   MAX_LIST_SCAN,
   runAsHook,
@@ -333,8 +334,13 @@ export function sweepTargets(exec, writtenAlias, env, { searchScope = "all", vau
   // vault, in which case writtenAlias is null and ctx resolves it) — unless it
   // is a `<server>/<nest>` whose server is already a target: the server row
   // searches that nest too, so a second pass would only repeat the round trips.
-  const server = writtenAlias?.includes("/") ? writtenAlias.slice(0, writtenAlias.indexOf("/")) : null;
-  if (!server || !targets.has(server)) targets.add(writtenAlias);
+  const add = (alias) => {
+    const server = alias?.includes("/") ? alias.slice(0, alias.indexOf("/")) : null;
+    if (!server || !targets.has(server)) targets.add(alias);
+  };
+  add(writtenAlias);
+  // A pinned `<server>/<nest>` is not in `registered`, which has no nest rows.
+  if (pin.includes("/") && isVaultRegistered(pin, listed)) add(pin);
   return { targets: [...targets], capped };
 }
 

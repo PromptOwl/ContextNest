@@ -559,7 +559,9 @@ export function cwdVault(exec, vaults = []) {
  * @returns {(string|null)[]} list of alias targets (null = ctx default resolution)
  */
 export function vaultTargets(config, exec) {
-  const listed = listVaults(exec).filter((v) => v.exists !== false);
+  const rows = ctxJson(exec, ["vault", "list", "--json"], null);
+  const listFailed = !Array.isArray(rows);
+  const listed = listFailed ? [] : rows.filter((v) => v.exists !== false);
   if (isVaultRegistered(config.vault, listed)) return [config.vault];
   // `<server>/<nest>` rows are for choosing a nest to WRITE to. Searching the
   // server row already spans every one of its nests in one call (each hit
@@ -585,8 +587,9 @@ export function vaultTargets(config, exec) {
     take(v.alias);
   }
   // `[null]` lets ctx pick its own default. In the `local` scope that default
-  // can be an online nest that was just left out, so search nothing instead.
-  if (targets.length === 0 && config.searchScope === "local" && listed.length > 0) return [];
+  // can be an online nest that was just left out, or one we could not see
+  // because the list failed, so search nothing instead.
+  if (targets.length === 0 && config.searchScope === "local" && (listFailed || listed.length > 0)) return [];
   return targets.length === 0 ? [null] : targets;
 }
 

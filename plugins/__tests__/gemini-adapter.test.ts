@@ -114,6 +114,18 @@ describe("antigravity adapter", () => {
       expect(searches([online, local], { CONTEXTNEST_VAULT_ALIAS: "team" })).toEqual(["team"]);
     });
 
+    it("a prompt is not searched when the nest list cannot be read: ctx's own default may be online", () => {
+      const calls: string[] = [];
+      const working = fakeExec([], calls);
+      run("PreInvocation", {
+        input: { conversationId: "c1", transcriptPath: transcript([user("how does auth work?")]) },
+        env: env(),
+        exec: (args: string[]) => (args.join(" ").startsWith("vault list") ? { status: 1, stdout: "", stderr: "x" } : working(args)),
+        ledgerIo: fakeLedgerIo(),
+      });
+      expect(calls.filter((c) => c.startsWith("search"))).toEqual([]);
+    });
+
     it("the documented opt-in, search_scope in the settings file, wins over the adapter's default", () => {
       const file = join(SANDBOX, ".contextnest", "plugin-settings.json");
       mkdirSync(dirname(file), { recursive: true });
@@ -131,11 +143,27 @@ describe("antigravity adapter", () => {
       expect(overview([online, local])).toContain('"search_scope": "all"');
       expect(overview([local])).not.toContain("search_scope");
       expect(overview([online], { CONTEXTNEST_SEARCH_SCOPE: "all" })).not.toContain("search_scope");
+      // A pin is the only nest searched, so neither the claim nor the setting applies.
+      const nest = { ...online, alias: "team/ops", parent: "team", isDefault: false };
+      expect(overview([online, nest, local], { CONTEXTNEST_VAULT_ALIAS: "team" })).not.toContain("search_scope");
+      expect(overview([online, local], { CONTEXTNEST_VAULT_ALIAS: "gone" })).toContain("search_scope");
     });
 
     it("the sweep keeps a pinned online nest, and drops the others", () => {
       const exec = fakeExec([["vault list", [online, local, { ...online, alias: "other" }]]]);
       expect(sweepTargets(exec, "main", {}, { searchScope: "local", vault: "team" }).targets).toEqual(["team", "main"]);
+    });
+
+    it("the sweep keeps a pinned <server>/<nest>, once", () => {
+      const exec = fakeExec([["vault list", [online, { ...online, alias: "team/ops", parent: "team" }, local]]]);
+      const targets = (written: string, searchScope: string, vault = "team/ops") =>
+        sweepTargets(exec, written, {}, { searchScope, vault }).targets;
+      expect(targets("main", "local")).toEqual(["main", "team/ops"]);
+      expect(targets("team/ops", "local")).toEqual(["main", "team/ops"]);
+      // The server row already searches it.
+      expect(targets("main", "all")).toEqual(["team", "main"]);
+      // A stale pin is not a target.
+      expect(targets("main", "local", "team/gone")).toEqual(["main"]);
     });
 
     it("the sweep after an update sends nothing to other online nests", () => {
@@ -321,6 +349,13 @@ describe("antigravity adapter", () => {
 });
 
 describe("skills", () => {
+  it("setup downloads nothing before the user agrees", () => {
+    const text = readFileSync(join(pluginDir, "skills", "contextnest-setup", "SKILL.md"), "utf-8");
+    const check = text.split("## Step 1")[1].split("## Step 2")[0];
+    expect(check).toContain("download nothing");
+    expect(check).not.toContain("npx -y");
+  });
+
   // The rules' hook-directive table is how shared hook text ("/contextnest:setup",
   // "contextnest-capture agent") reaches a skill; a typo there or in a
   // skill's name would silently point users at nothing.
