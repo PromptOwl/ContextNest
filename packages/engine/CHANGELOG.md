@@ -1,5 +1,23 @@
 # @promptowl/contextnest-engine
 
+## 3.9.0
+
+### Minor Changes
+
+- 846d36b: A view's `data` block can now bind to tasks: `data: {select, fields?, limit?, board?}` sits beside the unchanged `{binding, as?}` form, and the two never mix. `fields` takes at most 16 distinct names from the new `VIEW_TASK_FIELDS` export; `columns`, `rank_key` and `rank` need a `board`. `list` blocks also accept the task fields in `VIEW_LIST_TASK_FIELDS`. Layouts from 3.7 and 3.8 validate unchanged. In TypeScript, a view block's `data` is now a union of the two forms, so narrow it (`"binding" in block.data`) before you read `binding`.
+
+### Patch Changes
+
+- 233f646: `ctx move` and `context_move` keep the destination folder name as you type it, as `ctx add` does. Before, `ctx move <doc> "team notes"` moved the document to `team-notes`, so you could not move a document into an existing folder whose name has spaces or capitals. A folder path that contains `..` is now refused.
+- 679b652: Pack `includes` and `excludes` entries accept a bare node id (`nodes/<id>` or `sources/<id>`), the same shorthand a selector accepts. Before, a bare id failed with `Invalid contextnest:// URI … URI must start with contextnest://`, so `pack:<id>` broke on every pack that `ctx init --starter` writes. Full `contextnest://` URIs work as before. Any other entry is still refused.
+
+## 3.8.0
+
+### Minor Changes
+
+- e00f128: `setStructure` takes an optional third argument, `{ name }`. A host that knows a folder is a nest passes the nest name: when the folder has no `.context/config.yaml` (an older or imported nest), `setStructure` first writes a minimal config (`version: 1` and that name), then saves the rules. Older and imported nests can now save structure rules without a host workaround. Without a name, a missing config is still refused, so an arbitrary folder never becomes a vault. A folder that does not exist is refused either way, and nothing is created for it.
+- 94f1d84: Add `OperationContext.vaultLockHeld`. A host that already holds `withVaultLock(storage.root)` sets it, and mutating operations (create, update, publish, delete, archive, move, import, PDF import, the embedding save) then run without taking the lock again. A host that batches many writes with `deferSeal` can take the lock once and run the writes in parallel inside it, instead of paying one lock round trip per write and running them one at a time. On a network mount (Cloud Storage), a 100-node bulk update measured about 2.3 s per node with the per-write lock, run one at a time.
+
 ## 3.7.0
 
 ### Minor Changes

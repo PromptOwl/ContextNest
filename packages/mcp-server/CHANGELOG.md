@@ -1,5 +1,17 @@
 # @promptowl/contextnest-mcp-server
 
+## 2.16.2
+
+### Patch Changes
+
+- 233f646: `ctx move` and `context_move` keep the destination folder name as you type it, as `ctx add` does. Before, `ctx move <doc> "team notes"` moved the document to `team-notes`, so you could not move a document into an existing folder whose name has spaces or capitals. A folder path that contains `..` is now refused.
+
+## 2.16.1
+
+### Patch Changes
+
+- The README now uses the permanent PromptOwl Community Discord invite and no longer makes claims the MCP server does not support. The server is built against engine 3.8.0.
+
 ## 2.16.0
 
 ### Minor Changes
