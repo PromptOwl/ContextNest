@@ -821,7 +821,7 @@ const moveOp: OperationDescriptor = {
     "Move a node to another folder, carrying its version history and any PDF. Its id changes; [[Title]] links keep resolving, path links do not. Refused while a review is pending.",
   input: z.object({
     ...nodeSelectorShape,
-    folder: z.string().describe('Destination folder under nodes/ (e.g. "gtm/deals"); "" is the nest root'),
+    folder: z.string().describe('Destination folder under nodes/ (e.g. "gtm/deals"), kept as typed, spaces included; "" is the nest root'),
     ...clientField,
   }),
   output: z.object({ id: z.string(), previous_id: z.string() }),

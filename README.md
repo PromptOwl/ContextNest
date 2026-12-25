@@ -72,7 +72,17 @@ Skill nodes codify team procedures (PR review, incident response, deployment che
 
 A safe shared brain.
 
-Every change is hash-chained and byte-level auditable. Approvals, role-scoped publishing, and SSO via the [PromptOwl](https://promptowl.ai) cloud when you need them. **Apache-2.0 spec, AGPL-3.0 tools, commercial license available — your files, your agent, your vault. No vendor lock-in.** SOC 2, GDPR, and model-risk-management audits already speak this language.
+Every change is hash-chained and byte-level auditable. **Apache-2.0 spec, AGPL-3.0 tools, commercial license available — your files, your agent, your vault. No vendor lock-in.** SOC 2, GDPR, and model-risk-management audits already speak this language.
+
+### What lives where
+
+The **AGPL-3.0** engine, CLI (`ctx`), and MCP server are open source and provide versioned documents, hash-chain integrity, selector queries, context packs, drift detection, suggestion staging, and a local review gate (`review: on` by default on new vaults). The local review gate guards against unintended publishes — it is not a role-based access control boundary; `ctx publish` and `--publish` bypass it locally with no approval gate.
+
+Stewardship (per document, folder, tag, or nest), role-scoped review queues and approvals, self-approve settings, prime documents, deletion requests, SSO, and approved-only bodies served to AI are provided by **ContextNest Community Edition** (a separately licensed product) and the **PromptOwl hosted platform**.
+
+- **Specification** (`CONTEXT_NEST_SPEC.md`): Apache-2.0
+- **CLI, Engine, MCP Server**: AGPL-3.0 (open source; commercial license available)
+- **Community Edition / Hosted Platform**: Separately licensed
 
 Need content encrypted at rest? `ctx init --encrypted` (or `ctx vault encrypt` for an existing vault) seals note bodies and version history with AES-256-GCM while front matter stays indexable. Hash chains keep verifying over the plaintext. It is opt-in: default vaults stay plain Markdown. Read the [threat model and key handling](docs/encrypted-vaults.md) first, because **losing the key and the recovery passphrase means losing the data**.
 
@@ -398,6 +408,66 @@ agent_instructions: |
   Start with the architecture overview.
 ```
 
+### Node types & frontmatter
+
+`packages/engine/src/schemas.ts` (`NODE_TYPES`) defines **15** node types:
+
+`document`, `snippet`, `glossary`, `persona`, `prompt`, `source`, `tool`, `reference`, `skill`, `agent`, `artifact`, `table`, `pdf`, `task`, `view`
+
+| Field | Notes |
+|---|---|
+| `title` | Required (max 200 chars) |
+| `description` | Optional (max 500 chars) |
+| `type` | One of the 15 `NODE_TYPES` above (defaults to `document`) |
+| `tags` | Array of `#`-prefixed (or bare) tags matching `^#?[a-zA-Z][a-zA-Z0-9_:-]*$` |
+| `status` | One of the 6 canonical statuses below |
+| `version` | Integer ≥ 1 |
+| `author` | Optional author string |
+| `created_at`, `updated_at` | Optional timestamps |
+| `derived_from` | Optional array of source references |
+| `checksum` | `sha256:<64 hex chars>` |
+| `metadata` | Optional free-form record (board fields for `task` live here) |
+| `zone` | Optional zone ID matching `^[a-z][a-z0-9_-]*$` |
+| `governance` | Optional: `primary` or `standard` |
+| `archived` | Optional archive metadata (`at`, `by`, `previous_status`, `reason`) |
+| `source` | **Required iff `type: source`** (`transport`, `server`, `tools`, `depends_on`, `cache_ttl`) |
+| `skill` | **Required iff `type: skill`** (`trigger`, `inputs`, `tools_required`, `output_format`, `guard_rails`) |
+| `pdf` | **Required iff `type: pdf`** (binds sidecar `<id>.pdf` by SHA-256: `file`, `sha256`, `bytes`, `pages`, `text_layer`, `extractor`, `extractor_version`, `extracted_at`) |
+| `view` | **Required iff `type: view`** (declarative layout composition) |
+
+### Status lifecycle
+
+`packages/engine/src/schemas.ts` defines **6 canonical statuses** (`STATUSES`):
+
+- **Writable statuses (5):** `draft`, `pending_review`, `approved`, `published`, `rejected`
+- **System-only status (1):** `forgotten` — set only by `ctx forget` / `context_forget` after erasing version content; cannot be set by authors via create/update.
+
+Behavior:
+- Only `published` surfaces to default LLM retrieval (`draft` surfaces with `--include-drafts` / `includeDrafts: true`).
+- `rejected` retires a document from retrieval. Revive it by setting a new writable status (`draft`, `pending_review`, `approved`, or `published`).
+- Legacy/synonym values are normalized case-insensitively on write (`serializeDocument`):
+  - → `rejected`: `cancelled`, `canceled`, `archived`, `abandoned`, `deprecated`, `removed`
+  - → `draft`: `superseded`, `todo`, `pending`, `wip`, `new`
+  - → `pending_review`: `review`, `in_review`, `in-review`, `under_review`, `under-review`, `submitted`, `needs_review`, `needs-review`, `awaiting_review`, `awaiting-review`
+  - → `approved`: `ready`, `reviewed`, `accepted`, `signed_off`, `signed-off`
+  - → `published`: `active`, `live`, `released`, `final`, `shipped`
+- Unknown status values fall back to `draft`.
+- `ctx index` scans and rewrites legacy status values on disk to their canonical form.
+
+### Agent config files
+
+ContextNest maintains a delimited managed block (`<!-- BEGIN CONTEXT NEST ... -->` / `<!-- END CONTEXT NEST -->`) in five agent config files:
+
+- `CLAUDE.md`
+- `GEMINI.md`
+- `.cursorrules`
+- `.windsurfrules`
+- `.github/copilot-instructions.md`
+
+Content outside the managed block is preserved. You can restrict which files are written via `agent_tools` in `.context/config.yaml`.
+
+The managed block is rewritten by `storage.regenerateIndex()` during document mutations that publish or index (such as `ctx init`, `ctx add` when publishing, `ctx review approve`, `ctx archive`, `ctx unarchive`, `ctx forget`, and `ctx drift approve`). **`ctx index` regenerates `context.yaml` and `INDEX.md` files (and canonicalizes legacy statuses on disk) only** — it does not rewrite the agent config files.
+
 ---
 
 ## CLI Reference
@@ -534,7 +604,9 @@ export CONTEXTNEST_VAULT_PATH=/path/to/your/vault
 | `ctx vault which [--json]` | Show the resolved vault and the reason |
 | `ctx vault rename <old> <new>` | Renames an alias, local or remote. If the alias was the default, the default moves with it. |
 | `ctx login <server> [--as <alias>]` | Signs you in once in the browser, keeps the key in the OS keyring, and registers the server so its nests show as `<alias>/<nest>`. The alias comes from the host (`nest.promptowl.ai` → `promptowl`) unless you pass `--as`. `--no-register` saves the key without registering the server, and `ctx login <alias>` signs you in again. See [login and servers](docs/login-and-servers.md). |
+| `ctx logout [server] [--nest] [--account] [--all]` | Forget keys saved by `ctx login` for a server URL or remote alias |
 | `ctx setup` | Lets you pick vault options on a web page, then runs `ctx init` or `ctx login` with them. Set `CONTEXTNEST_SETUP_URL` to use another server. |
+| `ctx welcome [--no-open]` | Regenerate and open the vault welcome page (`.context/welcome.html`) |
 | `ctx hints on\|off` | Turns the one-line hints on or off. Set `CONTEXTNEST_NO_HINTS=1` to silence them for a single run. |
 | `ctx vault encrypt` | Encrypt the vault's content at rest in place (AES-256-GCM). Prints a one-time recovery passphrase; rerun to resume an interrupted run. See [encrypted vaults](docs/encrypted-vaults.md) |
 | `ctx vault decrypt` | Decrypt an encrypted vault back to plain Markdown |
@@ -546,14 +618,14 @@ export CONTEXTNEST_VAULT_PATH=/path/to/your/vault
 |---|---|
 | `ctx init` | Initialize a new vault (supports `--starter` recipes; `--register` to register one created under the OS temp dir) |
 | `ctx info` | Open an existing vault — its instructions, configuration and contents (`--nodes`, `--json`) |
-| `ctx add <path>` | Create a new document (publishes, or holds it for review when the vault's [review gate](#review-gate-on-by-default) is on; `--publish` to bypass; refuses a path that already holds a document) |
+| `ctx add <path>` | Create a new document. New vaults default to `review: 'on'`, so it is held as `pending_review` unless `--publish` is passed. With `review: off` (or legacy vaults without a `review` key), it publishes on create (version bump + checkpoint). Refuses a path that already holds a document. Files written by hand as `status: draft` stay `draft` until `ctx publish`. |
 | `ctx add <path> --type skill` | Create a skill node with trigger, inputs, and guard rails |
 | `ctx update <path>` | Update a document's title, tags, or body (publishes, or holds the edit for review when the gate is on; `--publish` to bypass). It refuses to replace a body with an empty one unless you pass `--force`. |
 | `ctx add` / `ctx update <path> --body-file <file\|->` | Reads the body from a file or stdin, so newlines, quotes and `$` need no shell escaping. |
 | `ctx delete <path>` | Delete a document and its version history, recorded in `ctx forget-log` (`--reason`, `--requested-by`; `--purge` for no record) |
 | `ctx archive <path> [--reason <text>]` | Archive a document: out of lists and retrieval, history kept (spec §1.13) |
 | `ctx unarchive <path>` | Bring an archived document back in the status it left |
-| `ctx move <path> <folder>` | Move a document to another folder with its history; its id changes |
+| `ctx move <path> <folder>` | Move a document to another folder (`""` for the root) with its history; its id changes (works on local vaults and remote nests) |
 | `ctx forget <path> --reason <code>` | Forget a document (right to be forgotten, spec §6.3): erase every version's content, keep the hashes so `ctx verify` still passes; leaves an empty `status: forgotten` stub. `--reason` is `user_request`, `legal`, `retention_expiry` or `error` |
 | `ctx read <path>` | Reads and displays a document in the terminal. A bare id also finds a node at the root of an Obsidian-layout vault. |
 | `ctx read <path> --body` | Prints the body alone, so you can edit it and pass it back with `--body-file`. |
@@ -607,11 +679,25 @@ Every CLI failure prints as a one-liner — `Error [CODE]: message` for engine e
 
 | Command | Description |
 |---|---|
-| `ctx index` | Regenerate context.yaml and INDEX.md files |
+| `ctx index` | Regenerate `context.yaml` and `INDEX.md` files; canonicalize legacy status aliases on disk |
 | `ctx pack list` | List all context packs |
 | `ctx pack show <id>` | Show pack details |
 | `ctx checkpoint list` | List checkpoints |
 | `ctx checkpoint rebuild` | Rebuild checkpoint history |
+| `ctx push [--server] [--nest] [--key] [--include-drafts] [--no-wait] [--timeout]` | Push the local vault to a hosted ContextNest server |
+| `ctx pull <source> [--recipe <id>] [--update] [--json]` | Pull a recipe from a remote nest into the local vault as drafts with `derived_from` lineage |
+| `ctx kind apply <kind-id>` | Apply the server-side half of a pulled recipe (a kind) to a hosted nest |
+| `ctx task log <path>` | Log an interaction on a task in a remote nest |
+
+### Drift Governance
+
+| Command | Description |
+|---|---|
+| `ctx drift scan` | Report documents whose live bytes differ from the stored frontmatter checksum |
+| `ctx drift stage <path>` | Capture drift as a unified patch and metadata under `_suggestions/<doc>/`, leaving the canonical file untouched |
+| `ctx drift list <path>` | List staged suggestions for a document |
+| `ctx drift approve <path> <suggestionId>` | Apply a staged suggestion on the chain head, commit a new version, and archive the suggestion |
+| `ctx drift reject <path> <suggestionId> --reason <text>` | Archive a staged suggestion without merging (reason required; canonical file stays drifted until reconstructed) |
 
 ### Importing literature (JATS / PubMed Central)
 
@@ -644,6 +730,7 @@ Imports are idempotent: unchanged XML (same `source_sha256`) is skipped, a chang
 
 | Command | Description |
 |---|---|
+| `ctx import pdf <files...> [--folder] [--tags] [--id] [--title] [--no-publish] [-m]` | Import PDFs as `type: pdf` nodes; extracted text becomes the body, the PDF is kept beside it as `<id>.pdf` and bound by SHA-256. Re-import with `--id` to add a new version |
 | `ctx import jats <paths...> [--folder nodes/papers] [--keep-xml] [--no-relink]` | Import JATS files or folders as markdown twins (the global `--force` republishes unchanged twins) |
 | `ctx import pubmed --term <query> [--max 25] [--license <list>] [--api-key]` | Search PubMed (PMC full text only), keep the licences asked for, and import the hits with MEDLINE `#pubtype-*` tags |
 | `ctx enrich pubtator [ids...] [--tag-limit 12]` | Attach PubTator 3 entities / relations, `#mesh-` tags and MEDLINE `#pubtype-*` tags to imported papers (the global `--force` re-fetches already-enriched ones) |
@@ -774,7 +861,7 @@ Every tool above also takes an optional `client` object — `{ agent, session_id
 | `read_document` | `context_get` |
 | `list_documents` | `context_list` |
 | `search` | `context_search` |
-| `resolve` | `context_resolve` |
+| `resolve` | `context_resolve` (deprecation message in `packages/mcp-server/src/index.ts` points to `context_query`) |
 | `read_version` | `context_reconstruct` |
 | `verify_integrity` | `context_verify` |
 | `create_document` | `context_create` |

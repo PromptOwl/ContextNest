@@ -51,6 +51,7 @@ import { EmbeddingStore, purgeEmbeddings } from "../semantic/embedding-store.js"
 import { buildEmbeddings, rerankHits, semanticSearch, type RankedHit } from "../semantic/hybrid.js";
 import { annotateIntegrity } from "../graph-query-engine.js";
 import {
+  normalizeFolder,
   normalizeDocumentId,
   assertSafeDocumentId,
   assertWritableDocumentId,
@@ -229,6 +230,18 @@ function slugify(input: string): string {
 function folderSegmentsOf(folder: unknown): string[] {
   const segments = String(folder ?? "").split("/").map(slugify).filter(Boolean);
   return segments[0] === "nodes" ? segments.slice(1) : segments;
+}
+
+/**
+ * A move destination's segments below nodes/, spelled as given: it may name a
+ * folder that already exists, and slugifying `team notes` would miss it.
+ */
+function destinationSegmentsOf(folder: string): string[] {
+  const segments = normalizeFolder(folder)
+    .split("/")
+    .map((seg) => seg.trim())
+    .filter((seg) => seg !== "" && seg !== ".");
+  return segments[0]?.toLowerCase() === "nodes" ? segments.slice(1) : segments;
 }
 
 /** Clamp a caller-supplied hop count into [0, MAX_HOPS]. */
@@ -1121,7 +1134,7 @@ const unarchive: OperationExecutor = async (ctx, input: any) => {
 
 const move: OperationExecutor = async (ctx, input: any) => {
   const id = await resolveId(ctx, input);
-  const to = normalizeDocumentId(["nodes", ...folderSegmentsOf(input.folder), id.split("/").pop()!].join("/"));
+  const to = normalizeDocumentId(["nodes", ...destinationSegmentsOf(input.folder), id.split("/").pop()!].join("/"));
   if (to === id) return { id, previous_id: id };
   assertWritableDocumentId(to);
   // Under enforced rules a move is a delete there and a create here (§11.1.1).

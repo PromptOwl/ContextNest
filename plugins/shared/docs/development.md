@@ -1,6 +1,6 @@
 # Context Nest shared plugin
 
-**This directory is the single source of truth, and it is the plugin itself for six agents.** Codex, Gemini/Antigravity, OpenCode, Grok Build, Muse Code and Zed read it in place. Each one has a manifest, a hook map or an install step that points at the same `core/`, `skills/` and `rules/`, so no agent has a copy.
+**This directory is the single source of truth, and it is the plugin itself for seven agents.** Codex, Gemini/Antigravity, OpenCode, Grok Build, Muse Code, Zed and Cursor read it in place. Each one has a manifest, a hook map or an install step that points at the same `core/`, `skills/` and `rules/`, so no agent has a copy.
 
 Claude Code is the exception. It keeps `plugins/claude-code/`, and `pnpm plugins:sync` vendors `core/` and the prompt bodies into it. Edit here, then run the sync from the repo root.
 
@@ -15,6 +15,7 @@ Claude Code is the exception. It keeps `plugins/claude-code/`, and `pnpm plugins
 | Grok Build | `skills/plugin.json` | `skills/`; the user copies `rules/contextnest.md` into `AGENTS.md` | [docs/grok.md](grok.md) |
 | Muse Code | `muse skills install` | `skills/`; the user copies `rules/contextnest.md` into `AGENTS.md` | [docs/muse.md](muse.md) |
 | Zed | The user copies the folders | `skills/`; the user copies `rules/contextnest.md` into `AGENTS.md` | [docs/zed.md](zed.md) |
+| Cursor | `.cursor-plugin/plugin.json` | `mcp.json`, `skills/`, `rules/contextnest.mdc` | [docs/cursor.md](cursor.md) |
 
 Rules for this directory:
 

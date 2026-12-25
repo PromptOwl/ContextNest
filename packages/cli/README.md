@@ -91,6 +91,12 @@ After `ctx init`, the CLI prints a starter-specific instruction block to stdout.
 - `ctx vault describe <alias> [description]` — Set or clear a registry description; omit the text to remove it
 - `ctx vault default <alias>` / `ctx vault remove <alias>` / `ctx vault which`
 - `ctx vault rename <old> <new>` — Renames an alias, local or remote. If the alias was the default, the default moves with it.
+- `ctx vault prune` — Unregister local aliases whose vault no longer exists on disk (`--dry-run`, `--yes`)
+- `ctx vault encrypt` / `ctx vault decrypt` — Encrypt or decrypt vault content at rest (AES-256-GCM)
+- `ctx welcome [--no-open]` — Regenerate and open the vault welcome page (`.context/welcome.html`)
+- `ctx doctor [--json]` — Report CLI, engine, latest npm version, registry health, and plugin version
+- `ctx config get|set review on|off` — Read or toggle the vault-level review gate
+- `ctx structure [--folder <path>] [--report] [--json]` — Show structure rules, one folder's rule, or content that breaks them
 - `ctx hints on|off` — Turns ctx's one-line hints on or off. Set `CONTEXTNEST_NO_HINTS=1` to silence them for a single run.
 
 ### Hosted nests
@@ -105,7 +111,7 @@ After `ctx init`, the CLI prints a starter-specific instruction block to stdout.
 - `ctx logout <server|alias> [--nest <id>] [--account <name>] | --all` — Forget a server's keys (with its nest-scoped keys), one nest's key, or everything; `--all` also resets an unreadable store. Revoke keys on the server in the web UI
 
 ### Document Management
-- `ctx add <path>` — Create a new document (refuses a path that already holds one — use `ctx update`)
+- `ctx add <path>` — Create a new document (refuses a path that already holds one — use `ctx update`). New vaults default to `review: 'on'`, so it is held as `pending_review` unless `--publish` is passed. With `review: off` (or legacy vaults without a `review` key), it publishes on create (version bump + checkpoint). Hand-written `draft` files stay `draft` until `ctx publish`.
 - `ctx add <path> --type skill` — Create a skill node with trigger, inputs, and guard rails
 - `ctx add <path> --body-file <file|->` / `ctx update <path> --body-file <file|->` — Reads the body from a file or stdin, so newlines, quotes and `$` need no shell escaping.
 - `ctx read <path>` — Reads and displays a document in the terminal. A bare id (`ctx read my-node`) finds a node at the root of an Obsidian (flat) vault as well as at `nodes/my-node`.
@@ -121,9 +127,14 @@ After `ctx init`, the CLI prints a starter-specific instruction block to stdout.
 - `ctx delete <path>` — Delete a document (recorded in `ctx forget-log`; `--purge` for no record). Names the documents that will be left linking to it, and still deletes it
 - `ctx archive <path> [--reason <text>]` — Archive a document: out of lists and retrieval, history kept (spec §1.13)
 - `ctx unarchive <path>` — Bring an archived document back in the status it left
-- `ctx move <path> <folder>` — Move a document to another folder with its history; its id changes
+- `ctx move <path> <folder>` — Move a document to another folder (`""` for the root) with its history; its id changes (works on local vaults and remote nests)
 - `ctx forget <path> --reason <code>` — Forget a document (spec §6.3): erase its content from history, keep the hashes so `ctx verify` still passes
 - `ctx import pdf <file...> [--folder f] [--tags t] [--id id] [--title t] [--no-publish]` — Import PDFs as `type: pdf` nodes: the extracted text becomes the body and the PDF is kept beside it, bound by SHA-256. `--id` on an existing pdf node adds a new version (the old PDF stays in history). Scanned PDFs import with an empty body and a warning (no OCR)
+- `ctx import jats <paths...> [--folder nodes/papers] [--keep-xml] [--no-relink]` — Import JATS XML articles as markdown twins (`reference` nodes)
+- `ctx import pubmed --term <query> [--max 25] [--license <list>] [--api-key]` — Search PubMed (PMC full text only) and import hits as markdown twins
+- `ctx enrich pubtator [ids...] [--tag-limit 12]` — Attach PubTator 3 entities, relations, `#mesh-` tags, and MEDLINE `#pubtype-*` tags
+- `ctx review [list|approve|reject]` — List, approve, or reject writes held by the vault's review gate (`review: on`)
+- `ctx embed [--rebuild]` — Build or refresh the embedding index for semantic and hybrid search
 - `ctx publish <path>` — Publish (bump version, create checkpoint)
 - `ctx publish --all` — Publish every unpublished document in one batch, with a live counter. Seals one checkpoint and regenerates the index once, instead of once per document
 - `ctx validate [path]` — Validate against the spec. Also lists every dangling reference (`[[wikilink]]`, `contextnest://` link, `depends_on`) with its document and line, as warnings that leave the exit code alone; `--json` adds a `dangling` array
@@ -221,6 +232,13 @@ Every failure prints as a single line — `Error [CODE]: message` for engine err
 CONTEXTNEST_DEBUG=1 ctx verify   # full stack trace when you need to debug
 ```
 
+### Drift Governance
+- `ctx drift scan` — Report documents whose live bytes differ from the stored frontmatter checksum
+- `ctx drift stage <path>` — Capture drift as a unified patch and metadata under `_suggestions/<doc>/`, leaving the canonical file untouched
+- `ctx drift list <path>` — List staged suggestions for a document
+- `ctx drift approve <path> <suggestionId>` — Apply a staged suggestion on the chain head, commit a new version, and archive the suggestion
+- `ctx drift reject <path> <suggestionId> --reason <text>` — Archive a staged suggestion without merging (reason required; canonical file stays drifted until reconstructed)
+
 ### Packs & Checkpoints
 - `ctx pack list` — List context packs
 - `ctx pack show <id>` — Show pack details
@@ -228,7 +246,7 @@ CONTEXTNEST_DEBUG=1 ctx verify   # full stack trace when you need to debug
 - `ctx checkpoint rebuild` — Rebuild checkpoint history
 
 ### Index & Agent Configs
-- `ctx index` — Regenerates context.yaml and INDEX.md from a full crawl, which picks up edits made outside ctx. The agent config files (CLAUDE.md, GEMINI.md, .cursorrules, .windsurfrules, .github/copilot-instructions.md) are written by `ctx init` and refreshed on every document write.
+- `ctx index` — Regenerates `context.yaml` and `INDEX.md` from a full crawl (picking up edits made outside `ctx`) and canonicalizes legacy status aliases on disk. It does **not** rewrite the agent config files. The agent config files (`CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.github/copilot-instructions.md`) are written by `ctx init` and refreshed by `storage.regenerateIndex()` on publishing/mutating operations (such as `ctx add` when publishing, `ctx review approve`, `ctx archive`, `ctx unarchive`, `ctx forget`, and `ctx drift approve`).
 
 ## Upgrading to 2.0
 
@@ -377,7 +395,7 @@ ctx kind apply seam --server https://nest.example.com --nest <id> --steward @sea
 
 ## AI Agent Integration
 
-`ctx init` writes config files so AI tools discover your vault, and every document write keeps them in step with the index:
+`ctx init` writes a delimited managed block (`<!-- BEGIN CONTEXT NEST ... -->` / `<!-- END CONTEXT NEST -->`) into config files so AI tools discover your vault, and `storage.regenerateIndex()` refreshes them on publishing/mutating operations (`ctx index` does not rewrite them):
 
 | File | Tool |
 |------|------|
@@ -412,7 +430,7 @@ Four ways into the same vault — same file format, same governed history:
 | **CLI** (`ctx`) | Build and query the vault from the terminal (this package) | [@promptowl/contextnest-cli](https://www.npmjs.com/package/@promptowl/contextnest-cli) |
 | **MCP server** | Agent access over the Model Context Protocol — 47 tools | [@promptowl/contextnest-mcp-server](https://www.npmjs.com/package/@promptowl/contextnest-mcp-server) |
 | **Engine** | Core library — parsing, storage, versioning, graph traversal | [@promptowl/contextnest-engine](https://www.npmjs.com/package/@promptowl/contextnest-engine) |
-| **PromptOwl cloud** | Hosted packs, SSO, approvals, role-scoped publishing | [promptowl.ai](https://promptowl.ai) |
+| **Community Edition / PromptOwl cloud** | Separately licensed: stewardship, RBAC review queues/approvals, self-approve settings, prime documents, deletion requests, SSO, and approved-only bodies served to AI | [promptowl.ai](https://promptowl.ai) |
 
 ## Links
 

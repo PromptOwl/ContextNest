@@ -3,6 +3,8 @@
  * See CONTEXT_NEST_SPEC-v3.md for the full specification.
  */
 
+import type { VIEW_LIST_FIELDS, VIEW_LIST_TASK_FIELDS, VIEW_TASK_FIELDS } from "./view-schema.js";
+
 /** Node types (§1.6). Keep in lockstep with `NODE_TYPES` in schemas.ts. */
 export type NodeType =
   | "document"
@@ -153,7 +155,7 @@ export type ViewAudience = "human" | "agent";
 /** One block of a view (§1.12.2): an optional `id` plus exactly one kind. */
 export type ViewBlock = { id?: string } & (
   | { md: { ref: string; version?: number } }
-  | { list: { select: string; fields?: Array<"id" | "title" | "version" | "status" | "tags">; limit?: number } }
+  | { list: { select: string; fields?: Array<ViewListField>; limit?: number } }
   | { summary: { select: string; style?: "brief" | "detailed"; max_nodes?: number } }
   | { html: { ref: string; data_from?: string[]; write_to?: string[] } }
   | { table: { from: string; title?: string } }
@@ -161,8 +163,14 @@ export type ViewBlock = { id?: string } & (
   | { chart: { from: string; title?: string } }
   | { callout: { text: string; tone?: "info" | "warning" } }
   | { metric: { ref: string } }
-  | { data: { binding: string; as?: "table" | "json" } }
+  | { data: { binding: string; as?: "table" | "json" } | { select: string; fields?: ViewTaskField[]; limit?: number; board?: string } }
 );
+
+/** A field a task-bound `data` block may ask for (`VIEW_TASK_FIELDS`). */
+export type ViewTaskField = (typeof VIEW_TASK_FIELDS)[number];
+
+/** A field a `list` block may show per member (`VIEW_LIST_FIELDS` and `VIEW_LIST_TASK_FIELDS`). */
+export type ViewListField = (typeof VIEW_LIST_FIELDS)[number] | (typeof VIEW_LIST_TASK_FIELDS)[number];
 
 /**
  * The `view` block (§1.12) — present iff `type: view`. A declarative layout over

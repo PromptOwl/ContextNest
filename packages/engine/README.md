@@ -68,13 +68,13 @@ console.log(report.valid ? "Integrity OK" : `Tampering: ${report.errors}`);
 - **Graph Traversal** — Hop-based BFS over `context.yaml` as a lightweight graph index, with priority-weighted edges
 - **Skill Nodes** — First-class `type: skill` nodes with trigger, inputs, tools_required, output_format, and guard_rails
 - **Versioning** — Hash-chained version history with keyframe + diff reconstruction; each non-keyframe version's change log is a standalone `v{N}.diff` unified diff beside the keyframes
-- **Operation Catalog** — `@promptowl/contextnest-engine/api`: one canonical, schema-described set of 24 operations (`context_get`, `context_query`, `context_create`, …) that CLI, MCP, and REST surfaces bind to instead of hand-rolling their own. As of 2.0 the `core` namespace is complete and every surface actually runs on it
+- **Operation Catalog** — `@promptowl/contextnest-engine/api`: one canonical, schema-described set of 27 operations (`context_get`, `context_query`, `context_create`, …) that CLI, MCP, and REST surfaces bind to instead of hand-rolling their own. As of 2.0 the `core` namespace is complete and every surface actually runs on it
 - **Integrity** — SHA-256 content hashes, chain hashes, and checkpoint verification down to the byte
 - **URI Resolution** — Resolve `contextnest://` URIs to documents, tags, folders, or search results
 - **Storage** — Read/write documents, version histories, checkpoints, and config from the vault file system; discovery is folder-scoped, and `listFolders` returns the vault's shape from directory entries without parsing a document
 - **Parsing & Validation** — Markdown + YAML frontmatter, validated against the spec (skill and source node rules)
 - **Index Generation** — Generate `context.yaml` (document graph) and `INDEX.md`
-- **Agent Config Generation** — Auto-generate CLAUDE.md, GEMINI.md, .cursorrules, etc. so AI tools discover the vault
+- **Agent Config Generation** — Auto-generate a delimited managed block in `CLAUDE.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`, and `.github/copilot-instructions.md` during `storage.regenerateIndex()` (preserving user content outside the markers)
 
 ## Graph Traversal
 
@@ -223,7 +223,7 @@ Vault files are unchanged. The API breaks in five places:
 - **`context_update`:** `title` sets a new title instead of selecting the node — select by `id`. `tags` replaces rather than merges. A `null` metadata value clears that key. Publishing defaults to **false** when `status` names a non-published lifecycle value, since those are metadata transitions rather than content releases.
 - **`reconstructVersion` refuses a version the history does not contain**, where it previously returned the nearest keyframe's content as though it were the version asked for.
 
-Widening, not breaking: `agent`, `artifact` and `table` join `NODE_TYPES`, and `TAG_PATTERN` accepts `:` so namespaced tags (`#dept:engineering`) validate. The selector lexer does not tokenize `:` inside a tag yet, so namespaced tags are not addressable in a query.
+Widening, not breaking: `agent`, `artifact`, `table`, `pdf`, `task`, and `view` bring `NODE_TYPES` to **15** types (`document`, `snippet`, `glossary`, `persona`, `prompt`, `source`, `tool`, `reference`, `skill`, `agent`, `artifact`, `table`, `pdf`, `task`, `view`). `STATUSES` defines **6** canonical states: 5 writable (`draft`, `pending_review`, `approved`, `published`, `rejected`) plus system-only `forgotten` (set only by the forget protocol). `TAG_PATTERN` accepts `:` so namespaced tags (`#dept:engineering`) validate; the selector lexer does not tokenize `:` inside a tag yet, so namespaced tags are not addressable in a query.
 
 Also fixed — vault aliases matching `__proto__`, `constructor` or `prototype` are rejected at every mutating registry entry point, and alias lookup uses an own-property check. Reported by CodeQL (`js/prototype-polluting-assignment`).
 
@@ -234,7 +234,7 @@ The engine is the library layer. Most users reach it through one of these:
 | Surface | What it is |
 |---|---|
 | [@promptowl/contextnest-cli](https://www.npmjs.com/package/@promptowl/contextnest-cli) | The `ctx` command — `ctx init`, `ctx query`, `ctx verify` |
-| [@promptowl/contextnest-mcp-server](https://www.npmjs.com/package/@promptowl/contextnest-mcp-server) | MCP server exposing 44 vault tools to Claude, Cursor, Gemini, and Copilot |
+| [@promptowl/contextnest-mcp-server](https://www.npmjs.com/package/@promptowl/contextnest-mcp-server) | MCP server exposing 47 vault tools to Claude, Cursor, Gemini, and Copilot |
 | [Claude integration](https://github.com/PromptOwl/ContextNest#mcp-server) | Drop-in MCP config for Claude Code and Claude Desktop |
 
 ## Links

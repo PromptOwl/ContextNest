@@ -50,6 +50,19 @@ function errorsFor(view: unknown): string {
   return validateDocument(viewNode(view)).errors.map((e) => `${e.field ?? ""} ${e.message}`).join("\n");
 }
 
+describe("data block refusals (PR #283 review)", () => {
+  it("name the field that is wrong, in both forms", () => {
+    expect(errorsFor({ blocks: [{ data: {} }] })).toContain("binding: Required");
+    expect(errorsFor({ blocks: [{ data: { select: "#x", limit: "5" } }] })).toContain("limit: Expected number, received string");
+    expect(errorsFor({ blocks: [{ data: { select: "#x", fields: ["nope"] } }] })).toContain("fields: 0: data.fields entries must be one of");
+  });
+
+  it("select is at most 1024 characters", () => {
+    expect(errorsFor({ blocks: [{ data: { select: `#${"x".repeat(1023)}` } }] })).toBe("");
+    expect(errorsFor({ blocks: [{ data: { select: `#${"x".repeat(1024)}` } }] })).toContain("at most 1024 characters");
+  });
+});
+
 describe("view node — validation", () => {
   it("is in the vocabulary", () => {
     expect(NODE_TYPES).toContain("view");

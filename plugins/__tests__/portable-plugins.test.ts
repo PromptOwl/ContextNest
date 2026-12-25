@@ -55,6 +55,13 @@ describe("shared plugin root", () => {
     expect(existsSync(join(pluginRoot, "hooks"))).toBe(false);
   });
 
+  it("skills CLI: skills.sh.json lists the skills folder, which `npx skills add` does not search on its own", () => {
+    const paths: string[] = json(repo, "skills.sh.json").paths;
+    // The CLI silently ignores an entry that does not start with "./".
+    expect(paths).toContain("./plugins/shared/skills");
+    for (const path of paths) expect(existsSync(resolve(repo, path)), path).toBe(true);
+  });
+
   it("OpenCode: package.json main is the plugin entry", () => {
     expect(existsSync(resolve(root, json(root, "package.json").main))).toBe(true);
   });

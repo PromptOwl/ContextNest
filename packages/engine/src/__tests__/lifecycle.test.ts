@@ -126,6 +126,24 @@ describe("context_move", () => {
     expect(await run("context_move", { id, folder: "" })).toEqual({ id, previous_id: id });
   });
 
+  it("keeps the folder name as typed, so an existing folder with spaces is reachable", async () => {
+    await create("Neighbour", { id: "nodes/Team Notes/sub folder/neighbour" });
+    const { id } = await create("Plan");
+
+    const out = await run("context_move", { id, folder: "Team Notes/sub folder" });
+
+    expect(out.id).toBe("nodes/Team Notes/sub folder/plan");
+    expect((await run("context_list", {})).documents.map((d: any) => d.id)).toContain(out.id);
+    expect(await run("context_move", { id: out.id, folder: "nodes/Team Notes/sub folder/" })).toEqual({ id: out.id, previous_id: out.id });
+    await verified();
+  });
+
+  it.each(["../outside", "a/../../b", ".versions", ".context/x", "###"])("refuses the folder %s and leaves the source whole", async (folder) => {
+    const { id } = await create("Plan");
+    await expect(run("context_move", { id, folder })).rejects.toBeTruthy();
+    await storage.readDocument(id);
+  });
+
   it("refuses an occupied destination and leaves the source whole", async () => {
     const { id } = await create("Plan");
     await create("Plan", { folder: "other" });
