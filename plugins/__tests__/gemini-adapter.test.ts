@@ -5,13 +5,14 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { run, lastRecord, readTranscript } from "../shared/hooks/antigravity.js";
-import { MAX_LIST_SCAN } from "../shared/core/lib.js";
+import { MAX_LIST_SCAN, readRules } from "../shared/core/lib.js";
+import { sweepTargets } from "../shared/core/sweep-check.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pluginDir = join(here, "..", "shared");
@@ -84,6 +85,123 @@ describe("antigravity adapter", () => {
     });
     expect(calls.some((c) => c.startsWith("search how does auth work?"))).toBe(true);
     expect(systemText(out)).toContain("nodes/auth");
+  });
+
+  // The Marketplace commitments: no default-on upload of prompts, and no
+  // binaries installed without permission.
+  describe("Marketplace commitments", () => {
+    const online = { alias: "team", kind: "remote", url: "https://nest.promptowl.ai/mcp", isDefault: true };
+    const local = { alias: "main", kind: "local", path: "/notes/main", exists: true };
+    const searches = (vaults: object[], extraEnv: Record<string, string> = {}) => {
+      const calls: string[] = [];
+      run("PreInvocation", {
+        input: { conversationId: "c1", transcriptPath: transcript([user("how does auth work?")]) },
+        env: { ...env(), ...extraEnv },
+        exec: fakeExec([["vault list", vaults]], calls),
+        ledgerIo: fakeLedgerIo(),
+      });
+      return calls.filter((c) => c.startsWith("search")).map((c) => c.split("--vault ")[1] ?? null);
+    };
+
+    it("a prompt is searched on this computer only, by default", () => {
+      expect(searches([online, local])).toEqual(["main"]);
+      // Not even through ctx's own default, which here is the online nest.
+      expect(searches([online])).toEqual([]);
+    });
+
+    it("the user can opt in to online nests, or pin one", () => {
+      expect(searches([online, local], { CONTEXTNEST_SEARCH_SCOPE: "all" })).toEqual(["team", "main"]);
+      expect(searches([online, local], { CONTEXTNEST_VAULT_ALIAS: "team" })).toEqual(["team"]);
+    });
+
+    it("a prompt is not searched when the nest list cannot be read: ctx's own default may be online", () => {
+      const calls: string[] = [];
+      const working = fakeExec([], calls);
+      run("PreInvocation", {
+        input: { conversationId: "c1", transcriptPath: transcript([user("how does auth work?")]) },
+        env: env(),
+        exec: (args: string[]) => (args.join(" ").startsWith("vault list") ? { status: 1, stdout: "", stderr: "x" } : working(args)),
+        ledgerIo: fakeLedgerIo(),
+      });
+      expect(calls.filter((c) => c.startsWith("search"))).toEqual([]);
+    });
+
+    it("the documented opt-in, search_scope in the settings file, wins over the adapter's default", () => {
+      const file = join(SANDBOX, ".contextnest", "plugin-settings.json");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, '{"search_scope":"all"}');
+      try {
+        expect(searches([online, local])).toEqual(["team", "main"]);
+      } finally {
+        rmSync(file);
+      }
+    });
+
+    it("the session overview says that online nests are not searched automatically", () => {
+      const overview = (vaults: object[], extraEnv = {}) =>
+        systemText(run("SessionStart", { input: {}, env: { ...env(), ...extraEnv }, exec: fakeExec([["vault list", vaults]]) }));
+      expect(overview([online, local])).toContain('"search_scope": "all"');
+      expect(overview([local])).not.toContain("search_scope");
+      expect(overview([online], { CONTEXTNEST_SEARCH_SCOPE: "all" })).not.toContain("search_scope");
+      // A pin is the only nest searched, so neither the claim nor the setting applies.
+      const nest = { ...online, alias: "team/ops", parent: "team", isDefault: false };
+      expect(overview([online, nest, local], { CONTEXTNEST_VAULT_ALIAS: "team" })).not.toContain("search_scope");
+      expect(overview([online, local], { CONTEXTNEST_VAULT_ALIAS: "gone" })).toContain("search_scope");
+    });
+
+    it("the sweep keeps a pinned online nest, and drops the others", () => {
+      const exec = fakeExec([["vault list", [online, local, { ...online, alias: "other" }]]]);
+      expect(sweepTargets(exec, "main", {}, { searchScope: "local", vault: "team" }).targets).toEqual(["team", "main"]);
+    });
+
+    it("the sweep keeps a pinned <server>/<nest>, once", () => {
+      const exec = fakeExec([["vault list", [online, { ...online, alias: "team/ops", parent: "team" }, local]]]);
+      const targets = (written: string, searchScope: string, vault = "team/ops") =>
+        sweepTargets(exec, written, {}, { searchScope, vault }).targets;
+      expect(targets("main", "local")).toEqual(["main", "team/ops"]);
+      expect(targets("team/ops", "local")).toEqual(["main", "team/ops"]);
+      // The server row already searches it.
+      expect(targets("main", "all")).toEqual(["team", "main"]);
+      // A stale pin is not a target.
+      expect(targets("main", "local", "team/gone")).toEqual(["main"]);
+    });
+
+    it("the sweep after an update sends nothing to other online nests", () => {
+      const calls: string[] = [];
+      const toolCall = { name: "run_command", args: { CommandLine: "ctx --vault main update nodes/a --body x" } };
+      run("PostToolUse", {
+        input: { conversationId: "c9", toolCall },
+        env: env(),
+        ledgerIo: fakeLedgerIo(),
+        exec: fakeExec([
+          ["vault list", [online, local]],
+          ["read nodes/a --raw --vault main", "---\nt: x\n---\nSessions live in Postgres."],
+          ["history nodes/a --json --vault main", { versions: [{ version: 1 }, { version: 2 }] }],
+          ["reconstruct nodes/a 1 --vault main", "---\nt: x\n---\nSessions live in Redis."],
+        ], calls),
+      });
+      expect(calls.some((c) => c.startsWith("search redis") && c.includes("--vault main"))).toBe(true);
+      expect(calls.filter((c) => c.includes("--vault team"))).toEqual([]);
+    });
+
+    it.skipIf(process.platform === "win32")("without ctx, the hooks download nothing through npx", () => {
+      const bin = mkdtempSync(join(SANDBOX, "bin-"));
+      const marker = join(bin, "npx-ran");
+      writeFileSync(join(bin, "npx"), `#!/bin/sh\n: > "${marker}"\necho "[]"\n`, { mode: 0o755 });
+      const input = JSON.stringify({ conversationId: "c", transcriptPath: transcript([user("how does auth work?")]) });
+      for (const event of ["SessionStart", "PreInvocation"]) {
+        execFileSync(process.execPath, [join(pluginDir, "hooks", "antigravity.js"), event], {
+          input,
+          encoding: "utf-8",
+          env: { PATH: bin, HOME: SANDBOX, CONTEXTNEST_CTX_COMMAND: "ctx-not-installed" },
+        });
+      }
+      expect(existsSync(marker)).toBe(false);
+    });
+  });
+
+  it("agents that inject the rules do not get Antigravity's frontmatter", () => {
+    expect(readRules().startsWith("# ContextNest Operating Rules")).toBe(true);
   });
 
   it("PreInvocation: later model calls in the same turn do not search again", () => {
@@ -231,6 +349,13 @@ describe("antigravity adapter", () => {
 });
 
 describe("skills", () => {
+  it("setup downloads nothing before the user agrees", () => {
+    const text = readFileSync(join(pluginDir, "skills", "contextnest-setup", "SKILL.md"), "utf-8");
+    const check = text.split("## Step 1")[1].split("## Step 2")[0];
+    expect(check).toContain("download nothing");
+    expect(check).not.toContain("npx -y");
+  });
+
   // The rules' hook-directive table is how shared hook text ("/contextnest:setup",
   // "contextnest-capture agent") reaches a skill; a typo there or in a
   // skill's name would silently point users at nothing.

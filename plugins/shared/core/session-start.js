@@ -131,6 +131,13 @@ export function run({ input, env, exec, cliPin = bundledCliPin() }) {
       if (notify) notices.push(SETUP_NOTICE);
     }
   } else {
+    // With a pin, only the pinned vault is searched (said above), whatever the scope.
+    if (config.searchScope === "local" && !pinnedIsRegistered && vaults.some((v) => v.kind === "remote")) {
+      lines.push(
+        "Automatic search covers only the vaults on this computer. Search the online ones yourself when a question needs them. " +
+          'To include them automatically, the user sets `"search_scope": "all"` in `~/.contextnest/plugin-settings.json`.',
+      );
+    }
     lines.push("Registered vaults:");
     for (const v of vaults) {
       const flags = [];

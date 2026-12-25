@@ -34,6 +34,7 @@ import { loginCommandFor, nestIdOf, serverOrigin } from "./login-registry.js";
 import { loggedInServers } from "./server-credentials.js";
 import { parseRecipeManifest, manifestSources } from "./pull.js";
 import type { FetchedRecipe, SourceNode } from "./pull.js";
+import { constructFields } from "./push-construct.js";
 import {
   TASK_FIELD_FLAGS,
   hasTaskFieldArgs,
@@ -832,6 +833,7 @@ export async function remoteFetchRecipe(target: RemoteTarget, recipeId: string):
         version = v.approved_version ?? newest;
       }
       return {
+        ...constructFields(doc.frontmatter),
         id: doc.id ?? id,
         title: doc.frontmatter.title,
         ...(doc.frontmatter.description ? { description: doc.frontmatter.description } : {}),

@@ -19,6 +19,8 @@ export type {
   ArchivedMeta,
   ViewMeta,
   ViewBlock,
+  ViewTaskField,
+  ViewListField,
   ViewRenderMode,
   ViewAudience,
   SkillInput,
@@ -633,6 +635,9 @@ export {
   VIEW_AUDIENCES,
   VIEW_LAYOUTS,
   VIEW_LIST_FIELDS,
+  VIEW_LIST_TASK_FIELDS,
+  VIEW_TASK_FIELDS,
+  VIEW_TASK_BOARD_FIELDS,
 } from "./view-schema.js";
 export { resolveView, viewFingerprint, DEFAULT_VIEW_LIST_LIMIT } from "./view-nodes.js";
 export type {

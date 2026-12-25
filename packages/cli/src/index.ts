@@ -216,6 +216,7 @@ import {
   exitCodeFor,
   type TerminalOutcome,
 } from "./push-confirm.js";
+import { constructFields } from "./push-construct.js";
 
 /** Commander collector for repeatable `--client key=value` flags. */
 function collectClientPair(value: string, previous: string[]): string[] {
@@ -1801,7 +1802,7 @@ function readBodyFile(opts: { body?: string; bodyFile?: string }): void {
 
 program
   .command("add <path>")
-  .description("Create a new document with frontmatter template")
+  .description("Create a new document with frontmatter template (folder names are kept as typed, spaces included)")
   .option("-t, --type <type>", "Node type", "document")
   .option("--title <title>", "Document title")
   .option("--tags <tags>", "Tags (comma- or space-separated)")
@@ -3221,7 +3222,7 @@ program
 
 program
   .command("move <path> <folder>")
-  .description('Move a document to another folder ("" for the root), with its history; its id changes')
+  .description('Move a document to another folder ("" for the root), with its history; its id changes. The folder name is kept as typed, spaces included')
   .action(async (path, folder) => {
     const remote = remoteTarget(selectedVaultAlias);
     if (remote) {
@@ -4306,6 +4307,10 @@ program
         type: doc.frontmatter.type || "document",
         tags: (doc.frontmatter.tags || []).map((t: string) => (t.startsWith("#") ? t : `#${t}`)),
         ...(folder ? { folder } : {}),
+        // An agent or skill keeps its construct keys on the hosted copy (PO-2043).
+        ...constructFields(doc.frontmatter, (key, reason) =>
+          console.error(chalk.yellow(`  ${doc.id}: ${key} was left out (${reason})`)),
+        ),
       };
     });
 

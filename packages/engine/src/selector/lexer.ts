@@ -33,9 +33,11 @@ const BARE_ID_PREFIX = /^(nodes|sources)\//;
 /**
  * `nodes/<id>` / `sources/<id>` → `contextnest://nodes/<id>`; anything else →
  * null. Shared by the bare-id branch and the quoted-string branch so the two
- * spellings (`nodes/x` and `"nodes/x"`) can never diverge.
+ * spellings (`nodes/x` and `"nodes/x"`) can never diverge. Pack `includes`
+ * and `excludes` entries go through it too, so a pack accepts the same
+ * shorthand a selector does.
  */
-function bareIdToUri(value: string): string | null {
+export function bareIdToUri(value: string): string | null {
   return BARE_ID_PREFIX.test(value) ? `contextnest://${value}` : null;
 }
 

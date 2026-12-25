@@ -1633,6 +1633,100 @@ describe("[regression] ctx push", () => {
     }
   });
 
+  it("sends an agent's construct keys, schedule, model and description, and nothing extra for a plain document (PO-2043)", async () => {
+    // AI Studio keeps agents and skills as nodes with Claude-Code frontmatter
+    // (name, tools, …) plus reads/writes/drive. Before this, push sent only
+    // title/content/type/tags/folder and the hosted copy lost every key.
+    runCtx(tmp, ["add", "nodes/agents/clara", "-t", "agent", "--title", "Clara", "--body", "You are Clara."]);
+    const file = join(tmp, "nodes", "agents", "clara.md");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf-8").replace(
+        /^type: agent$/m,
+        [
+          "type: agent",
+          "name: clara",
+          "description: Chief of staff",
+          "tools: [read_files, read_calendar]",
+          "model: claude-sonnet-5-6",
+          'schedule: "0 8 * * 1-5"',
+          "reads: [me.md]",
+          "writes: [me.md]",
+          "drive: setup",
+        ].join("\n"),
+      ),
+    );
+    const server = await startMockEngine((body) => ({
+      published: body.documents.length,
+      context_md_updated: false,
+      node_ids: [],
+    }));
+    try {
+      await runCtxAsync(tmp, [
+        "push", "--server", server.url, "--nest", "nest-1", "--key", "cnst_testkey", "--yes", "--include-drafts",
+      ]);
+      const body = server.lastBody() as { documents: Array<Record<string, unknown>> };
+      const clara = body.documents.find((d) => d.title === "Clara")!;
+      expect(clara.construct).toEqual({
+        name: "clara",
+        tools: ["read_files", "read_calendar"],
+        reads: ["me.md"],
+        writes: ["me.md"],
+        drive: "setup",
+      });
+      expect(clara.model).toBe("claude-sonnet-5-6");
+      expect(clara.schedule).toBe("0 8 * * 1-5");
+      expect(clara.description).toBe("Chief of staff");
+      const plain = body.documents.find((d) => d.title === "Pushable")!;
+      expect(Object.keys(plain).sort()).toEqual(["content", "tags", "title", "type"]);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("sends a block stored under metadata.construct, and says which bad value it left out (PO-2043)", async () => {
+    // The form a hosted nest stores and `ctx pull` writes. The pull half is
+    // covered in pull.test.ts.
+    runCtx(tmp, ["add", "nodes/agents/planner", "-t", "agent", "--title", "Planner", "--body", "Plan."]);
+    const file = join(tmp, "nodes", "agents", "planner.md");
+    writeFileSync(
+      file,
+      readFileSync(file, "utf-8").replace(
+        /^type: agent$/m,
+        [
+          "type: agent",
+          "metadata:",
+          "  schedule: 0 9 * * 1",
+          "  model: claude-haiku-5-5",
+          "  construct:",
+          "    name: planner",
+          "    tools:",
+          "      - read_files",
+          "    drive: organization",
+          "    runs: 7",
+        ].join("\n"),
+      ),
+    );
+    const server = await startMockEngine((body) => ({
+      published: body.documents.length,
+      context_md_updated: false,
+      node_ids: [],
+    }));
+    try {
+      const res = await runCtxAsyncResult(tmp, [
+        "push", "--server", server.url, "--nest", "nest-1", "--key", "cnst_testkey", "--yes", "--include-drafts",
+      ]);
+      const body = server.lastBody() as { documents: Array<Record<string, unknown>> };
+      const planner = body.documents.find((d) => d.title === "Planner")!;
+      expect(planner.construct).toEqual({ name: "planner", tools: ["read_files"], drive: "organization" });
+      expect(planner.schedule).toBe("0 9 * * 1");
+      expect(planner.model).toBe("claude-haiku-5-5");
+      expect(res.stderr).toMatch(/nodes\/agents\/planner: runs was left out/);
+    } finally {
+      await server.close();
+    }
+  });
+
   it("exits non-zero when a required connection option is missing", () => {
     const res = runCtxResult(tmp, ["push", "--nest", "n", "--key", "k"]);
     expect(res.status).not.toBe(0);

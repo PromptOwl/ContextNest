@@ -6,7 +6,6 @@
     "name": "PromptOwl"
   },
   "homepage": "https://promptowl.ai/contextnest",
-  "privacyPolicyUrl": "https://promptowl.ai/privacy-policy",
   "repository": "https://github.com/promptowl/contextnest",
   "license": "AGPL-3.0",
   "keywords": [

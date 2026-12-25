@@ -22,6 +22,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { readRules } from "../core/lib.js";
 import { run as sessionStart } from "../core/session-start.js";
 import { run as retrieve } from "../core/retrieve.js";
 import { run as sweepCheck, SWEEP_CTX_TIMEOUT_MS } from "../core/sweep-check.js";
@@ -29,19 +30,10 @@ import { run as captureGate } from "../core/capture-gate.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 export const SKILLS_DIR = join(ROOT, "skills");
-const RULES = join(ROOT, "rules", "contextnest.md");
 
 /** Shell tool names: `shell` in OpenCode 2, `bash` in OpenCode 1. */
 const SHELL_TOOLS = new Set(["shell", "bash"]);
 const MAX_LINES = 200;
-
-function rules() {
-  try {
-    return readFileSync(RULES, "utf-8").trim();
-  } catch {
-    return "";
-  }
-}
 
 const contextOf = (out) => out?.hookSpecificOutput?.additionalContext || "";
 const textOf = (parts) =>
@@ -159,7 +151,7 @@ export function createEngine({ env, newExec, ledgerIo = {} }) {
     system(id) {
       const s = get(id);
       if (s.overview === null) {
-        s.overview = [contextOf(sessionStart({ env, exec: newExec() })), rules()].filter(Boolean).join("\n\n");
+        s.overview = [contextOf(sessionStart({ env, exec: newExec() })), readRules()].filter(Boolean).join("\n\n");
       }
       return [s.overview, s.turn, ...s.sweep].filter(Boolean);
     },

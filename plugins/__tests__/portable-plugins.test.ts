@@ -55,11 +55,38 @@ describe("shared plugin root", () => {
     expect(existsSync(join(pluginRoot, "hooks"))).toBe(false);
   });
 
+  it("skills CLI: skills.sh.json lists the skills folder, which `npx skills add` does not search on its own", () => {
+    const paths: string[] = json(repo, "skills.sh.json").paths;
+    // The CLI silently ignores an entry that does not start with "./".
+    expect(paths).toContain("./plugins/shared/skills");
+    for (const path of paths) expect(existsSync(resolve(repo, path)), path).toBe(true);
+  });
+
   it("OpenCode: package.json main is the plugin entry", () => {
     expect(existsSync(resolve(root, json(root, "package.json").main))).toBe(true);
   });
 
-  it("Antigravity: the root manifest names the plugin", () => {
-    expect(json(root, "plugin.json").name).toBe("contextnest");
+  it("Antigravity: the manifest has every field the Marketplace needs", () => {
+    const manifest = json(root, "plugin.json");
+    expect(manifest.name).toBe("contextnest");
+    for (const field of ["displayName", "description", "version", "author"]) expect(manifest[field], field).toBeTruthy();
+    expect(manifest.version).toMatch(/^\d+\.\d+\.\d+$/);
+    expect(manifest.suggestedPrompts.length).toBeGreaterThan(0);
+    expect(manifest.suggestedPrompts.length).toBeLessThanOrEqual(3);
+    expect(existsSync(join(root, manifest.logo))).toBe(true);
+    expect(existsSync(join(root, "README.md"))).toBe(true);
+  });
+
+  it("Antigravity: the rules carry a trigger, or Antigravity never applies them", () => {
+    const rules = readFileSync(join(root, "rules", "contextnest.md"), "utf-8").replace(/\r\n/g, "\n");
+    expect(rules.startsWith("---\ntrigger: always_on\n---\n")).toBe(true);
+  });
+
+  it("Gemini CLI: the repo-root extension uses the same version, rules and server as Antigravity", () => {
+    const extension = json(repo, "gemini-extension.json");
+    expect(extension.version).toBe(json(root, "plugin.json").version);
+    expect(resolve(repo, extension.contextFileName)).toBe(join(root, "rules", "contextnest.md"));
+    const [server] = Object.values<any>(json(root, "mcp_config.json").mcpServers);
+    expect(extension.mcpServers.contextnest.url).toBe(server.serverUrl);
   });
 });

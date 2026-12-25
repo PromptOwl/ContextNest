@@ -10,6 +10,7 @@ import MiniSearch from "minisearch";
 import type { SelectorNode } from "./parser.js";
 import type { ContextYamlDocument, Pack } from "../types.js";
 import { parseUri } from "../uri.js";
+import { bareIdToUri } from "./lexer.js";
 import { normalizeStatus } from "../parser.js";
 import { processSearchTerm } from "../resolver.js";
 
@@ -178,7 +179,7 @@ async function evaluatePack(
   // Add includes
   if (pack.includes) {
     for (const uri of pack.includes) {
-      const ids = evaluateUri(uri, docs);
+      const ids = evaluateUri(bareIdToUri(uri) ?? uri, docs);
       for (const id of ids) {
         result.add(id);
       }
@@ -188,7 +189,7 @@ async function evaluatePack(
   // Remove excludes
   if (pack.excludes) {
     for (const uri of pack.excludes) {
-      const ids = evaluateUri(uri, docs);
+      const ids = evaluateUri(bareIdToUri(uri) ?? uri, docs);
       for (const id of ids) {
         result.delete(id);
       }

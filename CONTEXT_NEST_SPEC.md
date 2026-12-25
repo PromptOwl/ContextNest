@@ -808,13 +808,16 @@ A block is an object with an optional `id` (letters, digits, `_`, `-`; starting 
 | Kind | Fields | Resolves to |
 |------|--------|-------------|
 | `md` | `ref`, `version?` | The body of the node `ref` names |
-| `list` | `select`, `fields?` (any of `id`, `title`, `version`, `status`, `tags`), `limit?` | The nodes the selector (§2) `select` matches |
+| `list` | `select`, `fields?` (any of `id`, `title`, `version`, `status`, `tags`, and the task fields `excerpt`, `stage`, `assignee`, `due`, `priority`, `parent`, `ticket`, `fields`, `updated_at`), `limit?` | The nodes the selector (§2) `select` matches; task fields are supplied by the host, and one the host does not supply, or on a member that is not a task, is absent |
 | `summary` | `select`, `style?` (`brief`\|`detailed`), `max_nodes?` | A generated summary of the nodes `select` matches |
 | `html` | `ref`, `data_from?`, `write_to?` | The artifact node `ref` names, rendered in isolation, fed the output of the blocks `data_from` names; `write_to` lists the `data` blocks it may write rows back to |
 | `table`, `kpi`, `chart` | `from`, `title?` | A presentation of the output of block `from` |
 | `callout` | `text`, `tone?` (`info`\|`warning`) | Static text |
 | `metric` | `ref` | The governed metric node `ref` names |
 | `data` | `binding`, `as?` (`table`\|`json`) | Data fetched through the binding node `binding` names |
+| `data` | `select`, `fields?`, `limit?` (1–500), `board?` | The tasks the selector `select` (at most 1024 characters) matches, read as the viewer, one row per task |
+
+A `data` block takes one of the two forms above, never keys from both. In the `select` form, `fields` is a list of at most 16 distinct names from `title`, `body`, `excerpt`, `status`, `stage`, `columns`, `rank_key`, `rank`, `assignee`, `due`, `priority`, `parent`, `tags`, `ticket`, `fields`, `version`, `updated_at`; every row carries its `id`. `board` names a board by id (1–128 letters, digits, `_` or `-`), and `columns`, `rank_key` and `rank` are valid only with it. What each field holds, and who may read or write it, is the implementation's.
 
 `ref` and `binding` are **vault references** — a node path (`nodes/finance/arr`) or a `contextnest://` URI (§4) without a checkpoint pin (`@N`) or anchor (`#section`); an `md` block pins a node's version with its own `version` field. A view never names a URL, credential or code to run: live data enters a view only through a node its `data` or `metric` block references, and that node is governed on its own. `from` and `data_from` name the `id` of an **earlier** block, which keeps the blocks acyclic. `write_to` names earlier `data` blocks only, and declares intent: whether a reader may actually write back is decided by the implementation on every write, never by the view.
 
@@ -958,6 +961,8 @@ audiences:
   - internal
   - agent
 ```
+
+Each `includes` and `excludes` entry is a `contextnest://` URI (§4). A bare node id (`nodes/<id>` or `sources/<id>`) is accepted as shorthand for `contextnest://nodes/<id>` / `contextnest://sources/<id>`, exactly as in a selector (§2.1). Any other entry is invalid.
 
 ### 3.2 Packs with Source Nodes
 
