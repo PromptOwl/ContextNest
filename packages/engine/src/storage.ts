@@ -534,6 +534,19 @@ export interface ReadDocumentOptions {
 export type LayoutMode = "structured" | "obsidian";
 
 /**
+ * What a document's file looked like, from a stat alone. Equal stamps mean an
+ * unchanged document only when `settled`: a second write inside the tick of
+ * the file system's clock leaves the same times behind.
+ */
+export interface DocumentStamp {
+  stat: string;
+  settled: boolean;
+}
+
+/** The coarsest file times in use (FAT) are two seconds apart. */
+const FILE_TIME_TICK_MS = 2000n;
+
+/**
  * `rename` onto an existing target is atomic on POSIX but contended on Windows:
  * if any other handle has the destination open — a concurrent replace of the
  * same file, an antivirus scanner, the search indexer — MoveFileEx fails with
@@ -1116,33 +1129,17 @@ export class NestStorage {
        * list, search and checkpoint down — and named here. Verify reports it.
        */
       onUnreadable?: (id: string, reason: string) => void;
+      /** Every file of the crawl, stamped BEFORE it was read. See `documentStamps`. */
+      onStamp?: (id: string, stamp: DocumentStamp) => void;
     } = {},
   ): Promise<ContextNode[]> {
     const layout = await this.detectLayout();
-    let patterns: string[];
+    const files = await this.documentFiles(layout, options);
 
-    const folder = options.folder === undefined ? undefined : normalizeFolder(options.folder);
-    if (folder !== undefined) {
-      // One directory. An empty folder means the vault root itself, whose
-      // own *.md files are the root-level nodes.
-      const prefix = folder ? `${folder}/` : "";
-      patterns = options.recursive === false
-        ? [`${prefix}*.md`]
-        : [`${prefix}**/*.md`];
-    } else if (layout === "structured") {
-      // Include root-level *.md so a node is discoverable wherever it lives,
-      // not only under nodes/ or sources/. Agent-config and scaffold files at
-      // the root are excluded via the ignore list below.
-      patterns = ["*.md", "nodes/**/*.md", "sources/**/*.md"];
-    } else {
-      patterns = ["**/*.md"];
-    }
-
-    const files = await globFiles(this.root, patterns, NON_DOCUMENT_FILES);
-
-    const parsed = await mapInBatches(files.sort(), async (file) => {
+    const parsed = await mapInBatches(files, async (file) => {
       const filePath = join(this.root, file);
       const id = file.replace(/\.md$/, "");
+      options.onStamp?.(id, await this.stampDocument(file, layout));
       let node: ContextNode;
       try {
         node = parseDocument(filePath, await this.readText(filePath, "doc", id), id);
@@ -1177,6 +1174,60 @@ export class NestStorage {
     const includeRetired = options.includeRetired || options.includeSuperseded;
     if (includeRetired) return nodes;
     return nodes.filter((n) => n.frontmatter.status !== "rejected");
+  }
+
+  /** The files `discoverDocuments` reads, in its order. */
+  private async documentFiles(
+    layout: LayoutMode,
+    options: { folder?: string; recursive?: boolean } = {},
+  ): Promise<string[]> {
+    let patterns: string[];
+    const folder = options.folder === undefined ? undefined : normalizeFolder(options.folder);
+    if (folder !== undefined) {
+      // One directory. An empty folder means the vault root itself, whose
+      // own *.md files are the root-level nodes.
+      const prefix = folder ? `${folder}/` : "";
+      patterns = options.recursive === false
+        ? [`${prefix}*.md`]
+        : [`${prefix}**/*.md`];
+    } else if (layout === "structured") {
+      // Include root-level *.md so a node is discoverable wherever it lives,
+      // not only under nodes/ or sources/. Agent-config and scaffold files at
+      // the root are excluded via the ignore list below.
+      patterns = ["*.md", "nodes/**/*.md", "sources/**/*.md"];
+    } else {
+      patterns = ["**/*.md"];
+    }
+
+    return (await globFiles(this.root, patterns, NON_DOCUMENT_FILES)).sort();
+  }
+
+  /**
+   * One stamp per document file, by id, without reading any: a caller that
+   * kept something built from `discoverDocuments` compares these with the
+   * stamps of its crawl (`onStamp`) to learn whether it is still current.
+   */
+  async documentStamps(): Promise<Map<string, DocumentStamp>> {
+    const layout = await this.detectLayout();
+    return new Map(
+      await mapInBatches(
+        await this.documentFiles(layout),
+        async (file) => [file.replace(/\.md$/, ""), await this.stampDocument(file, layout)] as const,
+      ),
+    );
+  }
+
+  /** The layout is part of the stamp: it decides which root files are documents. */
+  private async stampDocument(file: string, layout: LayoutMode): Promise<DocumentStamp> {
+    const now = BigInt(Date.now());
+    const st = await stat(join(this.root, file), { bigint: true }).catch(() => null);
+    if (!st) return { stat: "", settled: false };
+    const written = st.mtimeMs > st.ctimeMs ? st.mtimeMs : st.ctimeMs;
+    return {
+      stat: [layout, st.dev, st.ino, st.size, st.mtimeNs, st.ctimeNs].join(":"),
+      // No inode (0: some network shares) means no telling a replaced file apart.
+      settled: st.ino !== 0n && written < now - FILE_TIME_TICK_MS,
+    };
   }
 
   /**

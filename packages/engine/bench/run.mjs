@@ -106,8 +106,10 @@ async function benchSize(size) {
 
     results.discoverDocuments = await measure(() => ctx.storage.discoverDocuments(), reps);
     results.context_list = await measure(() => api.run("context_list", {}, ctx), reps);
+    // A storage keeps its search index, so each run gets a new one: this is the
+    // cost of building it. `pnpm bench:search` times the searches after that.
     results.context_search = await measure(
-      () => api.run("context_search", { query: "checkpoint" }, ctx),
+      () => api.run("context_search", { query: "checkpoint" }, makeContext(readRoot)),
       reps,
     );
     results.context_query = await measure(

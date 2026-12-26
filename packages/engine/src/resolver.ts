@@ -146,6 +146,11 @@ export interface ResolverOptions {
    * better (MultiHop-RAG NDCG@10 0.657 → 0.706). Config: `search.coordination`.
    */
   coordination?: boolean;
+  /**
+   * Forget the documents' text once it is indexed (default false): hits then
+   * carry an empty `body` and `rawContent`. For an index that is kept.
+   */
+  dropText?: boolean;
 }
 
 /** One full-text hit: the document plus its MiniSearch (BM25) score. */
@@ -175,7 +180,7 @@ export class Resolver {
 
     // Index all documents
     for (const doc of options.documents) {
-      this.documents.set(doc.id, doc);
+      this.documents.set(doc.id, options.dropText ? { ...doc, body: "", rawContent: "" } : doc);
 
       // Build tag index
       for (const normalized of stripTagPrefix(doc.frontmatter.tags || [])) {
