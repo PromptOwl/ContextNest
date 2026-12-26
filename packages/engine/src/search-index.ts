@@ -23,24 +23,48 @@ interface KeptIndex {
 const kept = new WeakMap<NestStorage, KeptIndex>();
 const turns = new WeakMap<NestStorage, Promise<void>>();
 
+/** How long one search may keep the next ones waiting: a read may never return. */
+const TURN_MS = 30_000;
+
+/** Let go of a storage's index: its vault's encryption changed. */
+export function dropSearchIndex(storage: NestStorage): void {
+  kept.delete(storage);
+}
+
 /**
  * A resolver that answers `search` as one built right now would. Its hits
  * carry no text and belong to the index: copy what leaves the engine.
  *
  * On an encrypted vault nothing decrypted outlives the call: no index is kept.
+ * Nor is one when the vault does not say whether it is encrypted.
  */
 export async function searchResolver(storage: NestStorage, ranking: Ranking): Promise<Resolver> {
-  if (await storage.isEncrypted()) {
+  if (await mayBeEncrypted(storage)) {
     kept.delete(storage);
     return new Resolver({ documents: await storage.discoverDocuments(), ...ranking });
   }
   // One at a time, each checking the vault for itself: searches that arrive
   // together share a build, and none settles for one that began before it.
-  const turn = (turns.get(storage) ?? Promise.resolve()).then(() => currentResolver(storage, ranking));
+  const before = turns.get(storage) ?? Promise.resolve();
+  const turn = before.then(() => currentResolver(storage, ranking));
   // Settles to nothing, so that `turns` never holds an index.
-  turns.set(storage, turn.then(() => undefined, () => undefined));
+  const done = turn.then(() => undefined, () => undefined);
+  turns.set(storage, before.then(() => settledWithin(done, TURN_MS)));
   return turn;
 }
+
+function settledWithin(done: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    timer.unref();
+    void done.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+}
+
+const mayBeEncrypted = (storage: NestStorage) => storage.isEncrypted().catch(() => true);
 
 async function currentResolver(storage: NestStorage, options: Ranking): Promise<Resolver> {
   const ranking = JSON.stringify(options);
@@ -48,14 +72,20 @@ async function currentResolver(storage: NestStorage, options: Ranking): Promise<
   if (have?.ranking === ranking && (await isCurrent(storage, have))) return have.resolver;
   kept.delete(storage);
 
-  const stamps = new Map<string, DocumentStamp>();
-  const documents = await storage.discoverDocuments({ onStamp: (id, stamp) => stamps.set(id, stamp) });
+  const given = new Map<string, DocumentStamp>();
+  const documents = await storage.discoverDocuments({ onStamp: (id, stamp) => given.set(id, stamp) });
+  // A host may answer from a cache of its own and stamp later, or not at all:
+  // only stamps given by now belong to these documents.
+  const stamps = new Map(given);
   const resolver = new Resolver({ documents, ...options, dropText: true });
   const texts = new Map(
     documents.filter((d) => !stamps.get(d.id)?.settled).map((d) => [d.id, sha256(d.rawContent)]),
   );
-  // Asked again: the vault may have been encrypted while it was read.
-  if (!(await storage.isEncrypted())) kept.set(storage, { resolver, ranking, stamps, texts });
+  if (documents.length > 0 && documents.every((d) => stamps.has(d.id))) {
+    kept.set(storage, { resolver, ranking, stamps, texts });
+    // Asked again, and after keeping it: the vault may have been encrypted meanwhile.
+    if (await mayBeEncrypted(storage)) kept.delete(storage);
+  }
   return resolver;
 }
 

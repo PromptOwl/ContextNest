@@ -39,6 +39,7 @@ import { generateIndexMd } from "./index-md-generator.js";
 import { generateAgentConfigs, mergeAgentConfig } from "./agent-configs.js";
 import { mapInBatches } from "./concurrency.js";
 import { resolveIdCasing } from "./id-casing.js";
+import { dropSearchIndex } from "./search-index.js";
 import {
   MANIFEST_DIR,
   MANIFEST_FILE,
@@ -830,6 +831,7 @@ export class NestStorage {
     if (!this.cryptoLoad || mtimeMs !== this.cryptoStamp.mtimeMs) {
       // Verdicts computed under a different encryption state are stale.
       if (this.cryptoLoad) this.historyVerdicts.clear();
+      dropSearchIndex(this);
       this.cryptoLoad = VaultCrypto.load(this.root, this.options.encryption);
     }
     this.cryptoStamp = { checkedAt: now, mtimeMs };
@@ -845,6 +847,7 @@ export class NestStorage {
     this.cryptoLoad = Promise.resolve(crypto);
     this.cryptoPinned = true;
     this.historyVerdicts.clear();
+    dropSearchIndex(this);
   }
 
   async isEncrypted(): Promise<boolean> {
@@ -1129,7 +1132,11 @@ export class NestStorage {
        * list, search and checkpoint down — and named here. Verify reports it.
        */
       onUnreadable?: (id: string, reason: string) => void;
-      /** Every file of the crawl, stamped BEFORE it was read. See `documentStamps`. */
+      /**
+       * Every file of the crawl, stamped BEFORE it was read. See
+       * `documentStamps`. An override that passes this on vouches that its
+       * documents come from those files and nothing else.
+       */
       onStamp?: (id: string, stamp: DocumentStamp) => void;
     } = {},
   ): Promise<ContextNode[]> {

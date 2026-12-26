@@ -39,6 +39,10 @@ body, index or cache to disk. One CLI convenience was changed to hold that line:
 `ctx read --html` in an encrypted vault needs an explicit `--out <file>` rather
 than silently dropping a decrypted render under `.context/`.
 
+Restart MCP servers that were running when you encrypted a plain vault. One that
+had searched it still has its search index (words, titles, descriptions, tags)
+in memory until it next searches, writes or reads an encrypted note.
+
 ### Why front matter stays plaintext
 
 Encrypting everything except what indexing strictly needs was the goal. v1
