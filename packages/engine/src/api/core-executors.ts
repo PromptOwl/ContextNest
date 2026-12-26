@@ -44,6 +44,7 @@ import {
 import { addTombstone, buildTombstoneIndex, expandsWithin, isPathForgotten } from "../tombstones.js";
 import yaml from "js-yaml";
 import { Resolver, exactSeeds } from "../resolver.js";
+import { searchResolver } from "../search-index.js";
 import { parseSearchConfig, type SearchConfig, type SearchMode } from "../semantic/config.js";
 import { createEmbeddingProvider, createReranker } from "../semantic/providers.js";
 import { INTERACTIVE_CALL } from "../semantic/bedrock.js";
@@ -507,7 +508,6 @@ const search: OperationExecutor = async (ctx, input: any) => {
   if (!query) return { results: [], count: 0, total: 0, mode: "lexical" };
   const config = await ctx.storage.readConfig();
   const searchCfg = parseSearchConfig(config?.search);
-  const docs = await ctx.storage.discoverDocuments();
   const { mode, store } = await chooseSearchMode(ctx, input.mode, searchCfg);
 
   // Rerank sends decrypted text to a third party: not from a sealed vault.
@@ -534,12 +534,16 @@ const search: OperationExecutor = async (ctx, input: any) => {
   let hits: RankedHit[];
   let stale: number | undefined;
   if (mode === "lexical") {
-    const lexical = new Resolver({
-      documents: docs,
+    const ranking = {
       fullMatchFirst: searchCfg.full_match_first,
       fieldBoosts: searchCfg.field_boosts,
       coordination: searchCfg.coordination,
-    })
+    };
+    // A reranker reads the hits' text, which the kept index does not hold.
+    const resolver = reranker
+      ? new Resolver({ documents: await ctx.storage.discoverDocuments(), ...ranking })
+      : await searchResolver(ctx.storage, ranking);
+    const lexical = resolver
       .search(query)
       .filter((h) => isPublished(h.document));
     // The resolver already put exact title/#tag matches first; flag them so
@@ -561,7 +565,7 @@ const search: OperationExecutor = async (ctx, input: any) => {
   } else {
     const out = await semanticSearch(query, {
       mode,
-      docs,
+      docs: await ctx.storage.discoverDocuments(),
       store: store!,
       provider: createEmbeddingProvider(searchCfg.embeddings!, INTERACTIVE_CALL),
       candidates: searchCfg.candidates,
@@ -580,7 +584,8 @@ const search: OperationExecutor = async (ctx, input: any) => {
   const kept = input.limit ? hits.slice(0, input.limit) : hits;
   return {
     results: kept.map((h) => ({
-      ...toSummary(h.document),
+      // A copy: the caller may change its results, and the index is kept.
+      ...structuredClone(toSummary(h.document)),
       score: h.score,
       scores: h.scores,
       ...(h.passage !== undefined ? { passage: h.passage } : {}),

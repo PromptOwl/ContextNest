@@ -55,6 +55,16 @@ export function processSearchTerm(term: string): string | null {
 }
 
 /**
+ * `processSearchTerm`, as a string of its own. V8 cuts a word of 13 characters
+ * or more out of a text as a view on it, which keeps the whole text in memory
+ * for as long as the word is indexed.
+ */
+function ownSearchTerm(term: string): string | null {
+  const t = processSearchTerm(term);
+  return t && t.length > 12 ? Buffer.from(t, "utf16le").toString("utf16le") : t;
+}
+
+/**
  * Per-field BM25 boosts — all 1.0 by default. MiniSearch normalizes each field
  * by its own length, so a short title already scores a one-term hit high; any
  * multiplier on top let one incidental title word outrank documents that are
@@ -146,6 +156,11 @@ export interface ResolverOptions {
    * better (MultiHop-RAG NDCG@10 0.657 → 0.706). Config: `search.coordination`.
    */
   coordination?: boolean;
+  /**
+   * Let go of the documents' text once it is indexed (default false): hits
+   * then carry an empty `body` and `rawContent`. For an index that is kept.
+   */
+  dropText?: boolean;
 }
 
 /** One full-text hit: the document plus its MiniSearch (BM25) score. */
@@ -175,7 +190,7 @@ export class Resolver {
 
     // Index all documents
     for (const doc of options.documents) {
-      this.documents.set(doc.id, doc);
+      this.documents.set(doc.id, options.dropText ? { ...doc, body: "", rawContent: "" } : doc);
 
       // Build tag index
       for (const normalized of stripTagPrefix(doc.frontmatter.tags || [])) {
@@ -191,7 +206,7 @@ export class Resolver {
       fields: ["title", "description", "body", "tags"],
       storeFields: ["id"],
       idField: "id",
-      processTerm: processSearchTerm,
+      processTerm: options.dropText ? ownSearchTerm : processSearchTerm,
       searchOptions: { boost: { ...DEFAULT_FIELD_BOOSTS, ...options.fieldBoosts } },
     });
 
