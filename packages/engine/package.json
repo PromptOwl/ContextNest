@@ -55,9 +55,9 @@
     "bench:profile": "node --cpu-prof --cpu-prof-dir=bench/profiles bench/run.mjs --sizes 1000"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.31.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "diff": "^9.0.0",
-    "fast-xml-parser": "^5.7.0",
+    "fast-xml-parser": "^5.12.2",
     "js-yaml": "^4.3.2",
     "minisearch": "^7.0.0",
     "stemmer": "2.0.1",
