@@ -53,9 +53,9 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | Package | Version | Licence |
 | --- | --- | --- |
 | `@promptowl/contextnest-engine` | 3.9.0 | AGPL-3.0 |
-| `@modelcontextprotocol/sdk` | 1.31.0 | MIT |
+| `@modelcontextprotocol/sdk` | 1.32.3 | MIT |
 | `diff` | 9.0.0 | BSD-3-Clause |
-| `fast-xml-parser` | 5.11.2 | MIT |
+| `fast-xml-parser` | 5.12.2 | MIT |
 | `js-yaml` | 4.3.2 | MIT |
 | `minisearch` | 7.2.0 | MIT |
 | `stemmer` | 2.0.1 | MIT |
@@ -63,31 +63,31 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `unpdf` | 1.7.0 | MIT |
 | `zod` | 3.25.76 | MIT |
 | `zod-to-json-schema` | 3.25.2 | ISC |
-| `@hono/node-server` | 1.19.14 | MIT |
+| `@hono/node-server` | 1.19.20 | MIT |
 | `@nodable/entities` | 3.1.0 | MIT |
 | `ajv` | 8.18.0 | MIT |
 | `ajv-formats` | 3.0.1 | MIT |
 | `argparse` | 2.0.1 | Python-2.0 |
 | `content-type` | 1.0.5 | MIT |
 | `cors` | 2.8.6 | MIT |
-| `cross-spawn` | 7.0.6 | MIT |
+| `cross-spawn` | 7.1.2 | MIT |
 | `eventsource` | 3.0.7 | MIT |
 | `eventsource-parser` | 3.0.6 | MIT |
 | `express` | 5.2.1 | MIT |
-| `express-rate-limit` | 8.4.1 | MIT |
-| `fast-xml-builder` | 1.3.1 | MIT |
-| `hono` | 4.13.13 | MIT |
-| `is-unsafe` | 2.0.2 | MIT |
+| `express-rate-limit` | 8.7.6 | MIT |
+| `fast-xml-builder` | 1.3.4 | MIT |
+| `hono` | 4.13.28 | MIT |
+| `is-unsafe` | 2.0.4 | MIT |
 | `jose` | 6.1.3 | MIT |
 | `json-schema-typed` | 8.0.2 | BSD-2-Clause |
 | `path-expression-matcher` | 1.6.2 | MIT |
 | `pkce-challenge` | 5.0.1 | MIT |
 | `raw-body` | 3.0.2 | MIT |
 | `strnum` | 2.5.1 | MIT |
-| `xml-naming` | 0.3.0 | MIT |
+| `xml-naming` | 0.3.1 | MIT |
 | `accepts` | 2.0.0 | MIT |
 | `anynum` | 1.0.1 | MIT |
-| `body-parser` | 2.3.0 | MIT |
+| `body-parser` | 2.4.0 | MIT |
 | `content-disposition` | 1.0.1 | MIT |
 | `cookie` | 0.7.2 | MIT |
 | `cookie-signature` | 1.2.2 | MIT |
@@ -97,11 +97,11 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `escape-html` | 1.0.3 | MIT |
 | `etag` | 1.8.1 | MIT |
 | `fast-deep-equal` | 3.1.3 | MIT |
-| `fast-uri` | 3.1.8 | BSD-3-Clause |
+| `fast-uri` | 3.1.9 | BSD-3-Clause |
 | `finalhandler` | 2.1.1 | MIT |
 | `fresh` | 2.0.0 | MIT |
 | `http-errors` | 2.0.1 | MIT |
-| `ip-address` | 10.1.0 | MIT |
+| `ip-address` | 10.7.8 | MIT |
 | `json-schema-traverse` | 1.0.0 | MIT |
 | `merge-descriptors` | 2.0.0 | MIT |
 | `mime-types` | 3.0.2 | MIT |
@@ -111,7 +111,7 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `parseurl` | 1.3.3 | MIT |
 | `path-key` | 3.1.1 | MIT |
 | `proxy-addr` | 2.0.8 | MIT |
-| `qs` | 6.16.0 | BSD-3-Clause |
+| `qs` | 6.17.2 | BSD-3-Clause |
 | `range-parser` | 1.2.1 | MIT |
 | `require-from-string` | 2.0.2 | MIT |
 | `router` | 2.2.0 | MIT |
@@ -124,7 +124,7 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `which` | 2.0.2 | ISC |
 | `bytes` | 3.1.2 | MIT |
 | `forwarded` | 0.2.0 | MIT |
-| `iconv-lite` | 0.7.2 | MIT |
+| `iconv-lite` | 0.7.3 | MIT |
 | `ipaddr.js` | 1.9.1 | MIT |
 | `is-promise` | 4.0.0 | MIT |
 | `isexe` | 2.0.0 | ISC |
@@ -166,9 +166,9 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 
 | Package | Version | Licence | Required | Why |
 | --- | --- | --- | --- | --- |
-| `@modelcontextprotocol/sdk` | 1.31.0 | MIT | yes | The Model Context Protocol server implementation the MCP package exists to serve. |
+| `@modelcontextprotocol/sdk` | 1.32.3 | MIT | yes | The Model Context Protocol server implementation the MCP package exists to serve. |
 | `diff` | 9.0.0 | BSD-3-Clause | yes | Unified diffs for the keyframe+diff version model and drift suggestions. |
-| `fast-xml-parser` | 5.11.2 | MIT | yes | Order-preserving XML parse for the JATS importer (PubMed Central / publisher articles). Pinned to the v4 line: one long-established transitive (strnum) rather than v5's freshly split package set. |
+| `fast-xml-parser` | 5.12.2 | MIT | yes | Order-preserving XML parse for the JATS importer (PubMed Central / publisher articles). Pinned to the v4 line: one long-established transitive (strnum) rather than v5's freshly split package set. |
 | `js-yaml` | 4.3.2 | MIT | yes | Reads and writes YAML frontmatter, `context.yaml`, packs and history files. |
 | `minisearch` | 7.2.0 | MIT | yes | In-memory full-text index behind `ctx search` and the fast selector path. |
 | `stemmer` | 2.0.1 | MIT | yes | Porter stemmer for the search term pipeline (index + query), so `migrations` finds `migration`. Zero deps, pure JS, pinned. |
@@ -181,45 +181,45 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 
 | Package | Version | Licence | Depth | Pulled in by |
 | --- | --- | --- | --- | --- |
-| `@hono/node-server` | 1.19.14 | MIT | 2 | `@modelcontextprotocol/sdk` |
+| `@hono/node-server` | 1.19.20 | MIT | 2 | `@modelcontextprotocol/sdk` |
 | `@nodable/entities` | 3.1.0 | MIT | 2 | `fast-xml-parser` |
 | `ajv` | 8.18.0 | MIT | 2 | `@modelcontextprotocol/sdk`, `ajv-formats` |
 | `ajv-formats` | 3.0.1 | MIT | 2 | `@modelcontextprotocol/sdk` |
 | `argparse` | 2.0.1 | Python-2.0 | 2 | `js-yaml` |
 | `content-type` | 1.0.5 | MIT | 2 | `@modelcontextprotocol/sdk`, `body-parser`, `express`, `type-is` |
 | `cors` | 2.8.6 | MIT | 2 | `@modelcontextprotocol/sdk` |
-| `cross-spawn` | 7.0.6 | MIT | 2 | `@modelcontextprotocol/sdk` |
+| `cross-spawn` | 7.1.2 | MIT | 2 | `@modelcontextprotocol/sdk` |
 | `eventsource` | 3.0.7 | MIT | 2 | `@modelcontextprotocol/sdk` |
 | `eventsource-parser` | 3.0.6 | MIT | 2 | `@modelcontextprotocol/sdk`, `eventsource` |
 | `express` | 5.2.1 | MIT | 2 | `@modelcontextprotocol/sdk` |
-| `express-rate-limit` | 8.4.1 | MIT | 2 | `@modelcontextprotocol/sdk` |
-| `fast-xml-builder` | 1.3.1 | MIT | 2 | `fast-xml-parser` |
-| `hono` | 4.13.13 | MIT | 2 | `@modelcontextprotocol/sdk` |
-| `is-unsafe` | 2.0.2 | MIT | 2 | `fast-xml-parser` |
+| `express-rate-limit` | 8.7.6 | MIT | 2 | `@modelcontextprotocol/sdk` |
+| `fast-xml-builder` | 1.3.4 | MIT | 2 | `fast-xml-parser` |
+| `hono` | 4.13.28 | MIT | 2 | `@modelcontextprotocol/sdk` |
+| `is-unsafe` | 2.0.4 | MIT | 2 | `fast-xml-parser` |
 | `jose` | 6.1.3 | MIT | 2 | `@modelcontextprotocol/sdk` |
 | `json-schema-typed` | 8.0.2 | BSD-2-Clause | 2 | `@modelcontextprotocol/sdk` |
 | `path-expression-matcher` | 1.6.2 | MIT | 2 | `fast-xml-builder`, `fast-xml-parser` |
 | `pkce-challenge` | 5.0.1 | MIT | 2 | `@modelcontextprotocol/sdk` |
 | `raw-body` | 3.0.2 | MIT | 2 | `@modelcontextprotocol/sdk`, `body-parser` |
 | `strnum` | 2.5.1 | MIT | 2 | `fast-xml-parser` |
-| `xml-naming` | 0.3.0 | MIT | 2 | `fast-xml-builder`, `fast-xml-parser` |
+| `xml-naming` | 0.3.1 | MIT | 2 | `fast-xml-builder`, `fast-xml-parser` |
 | `accepts` | 2.0.0 | MIT | 3 | `express` |
 | `anynum` | 1.0.1 | MIT | 3 | `strnum` |
-| `body-parser` | 2.3.0 | MIT | 3 | `express` |
+| `body-parser` | 2.4.0 | MIT | 3 | `express` |
 | `content-disposition` | 1.0.1 | MIT | 3 | `express` |
 | `cookie` | 0.7.2 | MIT | 3 | `express` |
 | `cookie-signature` | 1.2.2 | MIT | 3 | `express` |
-| `debug` | 4.4.3 | MIT | 3 | `body-parser`, `express`, `finalhandler`, `router`, `send` |
+| `debug` | 4.4.3 | MIT | 3 | `body-parser`, `express`, `express-rate-limit`, `finalhandler`, `router`, `send` |
 | `depd` | 2.0.0 | MIT | 3 | `express`, `http-errors`, `router` |
 | `encodeurl` | 2.0.0 | MIT | 3 | `express`, `finalhandler`, `send`, `serve-static` |
 | `escape-html` | 1.0.3 | MIT | 3 | `express`, `finalhandler`, `send`, `serve-static` |
 | `etag` | 1.8.1 | MIT | 3 | `express`, `send` |
 | `fast-deep-equal` | 3.1.3 | MIT | 3 | `ajv` |
-| `fast-uri` | 3.1.8 | BSD-3-Clause | 3 | `ajv` |
+| `fast-uri` | 3.1.9 | BSD-3-Clause | 3 | `ajv` |
 | `finalhandler` | 2.1.1 | MIT | 3 | `express` |
 | `fresh` | 2.0.0 | MIT | 3 | `express`, `send` |
 | `http-errors` | 2.0.1 | MIT | 3 | `body-parser`, `express`, `raw-body`, `send` |
-| `ip-address` | 10.1.0 | MIT | 3 | `express-rate-limit` |
+| `ip-address` | 10.7.8 | MIT | 3 | `express-rate-limit` |
 | `json-schema-traverse` | 1.0.0 | MIT | 3 | `ajv` |
 | `merge-descriptors` | 2.0.0 | MIT | 3 | `express` |
 | `mime-types` | 3.0.2 | MIT | 3 | `accepts`, `express`, `send`, `type-is` |
@@ -229,7 +229,7 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `parseurl` | 1.3.3 | MIT | 3 | `express`, `finalhandler`, `router`, `serve-static` |
 | `path-key` | 3.1.1 | MIT | 3 | `cross-spawn` |
 | `proxy-addr` | 2.0.8 | MIT | 3 | `express` |
-| `qs` | 6.16.0 | BSD-3-Clause | 3 | `body-parser`, `express` |
+| `qs` | 6.17.2 | BSD-3-Clause | 3 | `body-parser`, `express` |
 | `range-parser` | 1.2.1 | MIT | 3 | `express`, `send` |
 | `require-from-string` | 2.0.2 | MIT | 3 | `ajv` |
 | `router` | 2.2.0 | MIT | 3 | `express` |
@@ -242,7 +242,7 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `which` | 2.0.2 | ISC | 3 | `cross-spawn` |
 | `bytes` | 3.1.2 | MIT | 4 | `body-parser`, `raw-body` |
 | `forwarded` | 0.2.0 | MIT | 4 | `proxy-addr` |
-| `iconv-lite` | 0.7.2 | MIT | 4 | `body-parser`, `raw-body` |
+| `iconv-lite` | 0.7.3 | MIT | 4 | `body-parser`, `raw-body` |
 | `ipaddr.js` | 1.9.1 | MIT | 4 | `proxy-addr` |
 | `is-promise` | 4.0.0 | MIT | 4 | `router` |
 | `isexe` | 2.0.0 | ISC | 4 | `which` |
@@ -299,22 +299,22 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 
 | Package | Version | Licence |
 | --- | --- | --- |
-| `@modelcontextprotocol/sdk` | 1.31.0 | MIT |
+| `@modelcontextprotocol/sdk` | 1.32.3 | MIT |
 | `@promptowl/contextnest-engine` | 3.9.0 | AGPL-3.0 |
 | `zod` | 3.25.76 | MIT |
-| `@hono/node-server` | 1.19.14 | MIT |
+| `@hono/node-server` | 1.19.20 | MIT |
 | `ajv` | 8.18.0 | MIT |
 | `ajv-formats` | 3.0.1 | MIT |
 | `content-type` | 1.0.5 | MIT |
 | `cors` | 2.8.6 | MIT |
-| `cross-spawn` | 7.0.6 | MIT |
+| `cross-spawn` | 7.1.2 | MIT |
 | `diff` | 9.0.0 | BSD-3-Clause |
 | `eventsource` | 3.0.7 | MIT |
 | `eventsource-parser` | 3.0.6 | MIT |
 | `express` | 5.2.1 | MIT |
-| `express-rate-limit` | 8.4.1 | MIT |
-| `fast-xml-parser` | 5.11.2 | MIT |
-| `hono` | 4.13.13 | MIT |
+| `express-rate-limit` | 8.7.6 | MIT |
+| `fast-xml-parser` | 5.12.2 | MIT |
+| `hono` | 4.13.28 | MIT |
 | `jose` | 6.1.3 | MIT |
 | `js-yaml` | 4.3.2 | MIT |
 | `json-schema-typed` | 8.0.2 | BSD-2-Clause |
@@ -328,7 +328,7 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `@nodable/entities` | 3.1.0 | MIT |
 | `accepts` | 2.0.0 | MIT |
 | `argparse` | 2.0.1 | Python-2.0 |
-| `body-parser` | 2.3.0 | MIT |
+| `body-parser` | 2.4.0 | MIT |
 | `content-disposition` | 1.0.1 | MIT |
 | `cookie` | 0.7.2 | MIT |
 | `cookie-signature` | 1.2.2 | MIT |
@@ -338,13 +338,13 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `escape-html` | 1.0.3 | MIT |
 | `etag` | 1.8.1 | MIT |
 | `fast-deep-equal` | 3.1.3 | MIT |
-| `fast-uri` | 3.1.8 | BSD-3-Clause |
-| `fast-xml-builder` | 1.3.1 | MIT |
+| `fast-uri` | 3.1.9 | BSD-3-Clause |
+| `fast-xml-builder` | 1.3.4 | MIT |
 | `finalhandler` | 2.1.1 | MIT |
 | `fresh` | 2.0.0 | MIT |
 | `http-errors` | 2.0.1 | MIT |
-| `ip-address` | 10.1.0 | MIT |
-| `is-unsafe` | 2.0.2 | MIT |
+| `ip-address` | 10.7.8 | MIT |
+| `is-unsafe` | 2.0.4 | MIT |
 | `json-schema-traverse` | 1.0.0 | MIT |
 | `merge-descriptors` | 2.0.0 | MIT |
 | `mime-types` | 3.0.2 | MIT |
@@ -355,7 +355,7 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `path-expression-matcher` | 1.6.2 | MIT |
 | `path-key` | 3.1.1 | MIT |
 | `proxy-addr` | 2.0.8 | MIT |
-| `qs` | 6.16.0 | BSD-3-Clause |
+| `qs` | 6.17.2 | BSD-3-Clause |
 | `range-parser` | 1.2.1 | MIT |
 | `require-from-string` | 2.0.2 | MIT |
 | `router` | 2.2.0 | MIT |
@@ -367,11 +367,11 @@ Not installed into your `node_modules` — compiled into the published bundle, w
 | `type-is` | 2.1.0 | MIT |
 | `vary` | 1.1.2 | MIT |
 | `which` | 2.0.2 | ISC |
-| `xml-naming` | 0.3.0 | MIT |
+| `xml-naming` | 0.3.1 | MIT |
 | `anynum` | 1.0.1 | MIT |
 | `bytes` | 3.1.2 | MIT |
 | `forwarded` | 0.2.0 | MIT |
-| `iconv-lite` | 0.7.2 | MIT |
+| `iconv-lite` | 0.7.3 | MIT |
 | `ipaddr.js` | 1.9.1 | MIT |
 | `is-promise` | 4.0.0 | MIT |
 | `isexe` | 2.0.0 | ISC |
