@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+# Build context is this folder. Test output and HOME live in out/.
+out
+**/__pycache__

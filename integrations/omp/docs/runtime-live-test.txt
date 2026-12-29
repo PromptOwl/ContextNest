@@ -1,0 +1,288 @@
+>>> initialize
+{
+  "serverInfo": {
+    "name": "omp-ctx-runtime",
+    "title": null,
+    "version": "0.1.0",
+    "websiteUrl": null,
+    "icons": null
+  },
+  "protocolVersion": "2025-11-25"
+}
+
+>>> tools/list
+[
+  "remember",
+  "recall",
+  "lookup",
+  "list",
+  "capabilities"
+]
+
+>>> remember (create, with system fields checksum+scope)
+{
+  "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
+  "rev": "2",
+  "receipt": {
+    "outcome": "created",
+    "ignored": [
+      "checksum",
+      "scope"
+    ]
+  }
+}
+
+>>> lookup (head)
+{
+  "results": [
+    {
+      "memory": {
+        "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
+        "rev": "2",
+        "ancestors": [
+          "1"
+        ],
+        "protocol_version": "0.6",
+        "path": "nodes/memories/56711d71-1404-45a8-b89e-98f1f3617641.md",
+        "title": "Status updates move to Friday",
+        "media_type": "text/markdown",
+        "tags": [
+          "team-process"
+        ],
+        "created_at": "2026-12-09T22:33:47.435Z",
+        "version": 2,
+        "updated_at": "2026-12-09T22:33:47.778Z",
+        "body": "Status updates are due Fridays from Sep 15.\n",
+        "contextnest.node": {
+          "type": "document",
+          "status": "published",
+          "body_checksum": "sha256:e2176cb3cd186739ccf60b57259fa45a919e967966ab0768e1638f82c421dbb8"
+        }
+      }
+    }
+  ]
+}
+
+>>> remember (revise, supersedes=[rev1])
+{
+  "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
+  "rev": "3",
+  "receipt": {
+    "outcome": "updated"
+  }
+}
+
+>>> remember (stale: supersedes=[rev1] again)
+{
+  "receipt": {
+    "outcome": "rejected",
+    "reason": "stale",
+    "detail": "current rev is 3"
+  }
+}
+
+>>> remember (unknown identifier)
+{
+  "receipt": {
+    "outcome": "rejected",
+    "reason": "unknown_identifier",
+    "detail": "00000000-0000-4000-8000-000000000000"
+  }
+}
+
+>>> lookup (OLD rev, served by ctx reconstruct)
+{
+  "results": [
+    {
+      "memory": {
+        "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
+        "rev": "2",
+        "ancestors": [
+          "1"
+        ],
+        "protocol_version": "0.6",
+        "path": "nodes/memories/56711d71-1404-45a8-b89e-98f1f3617641.md",
+        "title": "Status updates move to Friday",
+        "media_type": "text/markdown",
+        "tags": [
+          "team-process"
+        ],
+        "created_at": "2026-12-09T22:33:47.435Z",
+        "version": 2,
+        "updated_at": "2026-12-09T22:33:47.778Z",
+        "body": "Status updates are due Fridays from Sep 15.\n",
+        "contextnest.node": {
+          "type": "document",
+          "status": "published",
+          "body_checksum": "sha256:e2176cb3cd186739ccf60b57259fa45a919e967966ab0768e1638f82c421dbb8"
+        }
+      }
+    }
+  ]
+}
+
+>>> lookup (rev 1: ctx add, before the uid publish)
+{
+  "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
+  "rev": "1",
+  "body": "Status updates are due Fridays from Sep 15.\n"
+}
+
+>>> lookup (head after revise)
+{
+  "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
+  "rev": "3",
+  "ancestors": [
+    "2",
+    "1"
+  ],
+  "body": "Status updates are due Fridays from Sep 15. They were due Tuesdays before that.\n"
+}
+
+>>> recall "status updates due" tags=[team-process]
+{
+  "results": [
+    {
+      "memory": {
+        "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
+        "rev": "3",
+        "ancestors": [
+          "2",
+          "1"
+        ],
+        "protocol_version": "0.6",
+        "path": "nodes/memories/56711d71-1404-45a8-b89e-98f1f3617641.md",
+        "title": "Status updates move to Friday",
+        "media_type": "text/markdown",
+        "tags": [
+          "team-process"
+        ],
+        "created_at": "2026-12-09T22:33:47.435Z",
+        "version": 3,
+        "updated_at": "2026-12-09T22:33:48.678Z",
+        "body": "Status updates are due Fridays from Sep 15. They were due Tuesdays before that.\n",
+        "contextnest.node": {
+          "type": "document",
+          "status": "published",
+          "body_checksum": "sha256:0ecf71b835988c090200fd3ed2b9874b8cde6f9991d5564d74cb7e874ca57d54"
+        }
+      },
+      "score": 2.2654963205577743
+    }
+  ]
+}
+
+>>> recall with a tag nothing carries
+{
+  "results": []
+}
+
+>>> remember (create a second memory)
+{
+  "identifier": "31e79d12-2066-4146-8743-6ea83b0087b6",
+  "rev": "2",
+  "receipt": {
+    "outcome": "created"
+  }
+}
+
+>>> list (extension: every identifier, head rev only)
+{
+  "results": [
+    {
+      "identifier": "31e79d12-2066-4146-8743-6ea83b0087b6",
+      "rev": "2",
+      "type": "document",
+      "title": "Where release notes live",
+      "tags": [
+        "docs"
+      ],
+      "updated_at": "2026-12-09T22:33:51.323Z"
+    },
+    {
+      "identifier": "56711d71-1404-45a8-b89e-98f1f3617641",
+      "rev": "3",
+      "type": "document",
+      "title": "Status updates move to Friday",
+      "tags": [
+        "team-process"
+      ],
+      "updated_at": "2026-12-09T22:33:48.680Z"
+    }
+  ]
+}
+
+>>> list tag=docs
+[
+  [
+    "31e79d12-2066-4146-8743-6ea83b0087b6",
+    "2",
+    "Where release notes live"
+  ]
+]
+
+>>> list limit=1, then cursor
+{
+  "page1": [
+    "31e79d12-2066-4146-8743-6ea83b0087b6"
+  ],
+  "next_cursor": "1",
+  "page2": [
+    "56711d71-1404-45a8-b89e-98f1f3617641"
+  ],
+  "page2_next_cursor": null
+}
+
+>>> capabilities
+{
+  "protocol_version": "0.6",
+  "runtime": {
+    "calls": {
+      "remember": true,
+      "recall": true,
+      "lookup": true,
+      "forget": false,
+      "observe": false,
+      "decorate": false,
+      "list": true
+    },
+    "extensions": [
+      "list"
+    ],
+    "bindings": [
+      "tools"
+    ],
+    "system_fields": "ignore",
+    "recall": {
+      "shape": false,
+      "extra_parameters": [],
+      "risk_assessed": false
+    },
+    "remember": {
+      "extra_parameters": [],
+      "stale_check": "atomic among omp-ctx writers on this vault only; not against other ctx writers until ctx has compare-and-swap"
+    },
+    "async_remember": false
+  }
+}
+
+>>> checks
+{
+  "created": true,
+  "lookup_head_is_rev1": true,
+  "no_checksum_on_read": true,
+  "updated": true,
+  "stale_rejected": true,
+  "unknown_rejected": true,
+  "old_rev_old_content": true,
+  "rev1_same_identifier": true,
+  "head_new_content": true,
+  "recall_head_only": true,
+  "recall_tag_filter": true,
+  "list_heads_only": true,
+  "list_tag_filter": true,
+  "list_cursor": true,
+  "capabilities_match_file": true
+}
+
+RESULT: PASS (official mcp Python client <-> omp-ctx runtime stdio server, ctx 3.7.1, throwaway vault)

@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:ompi:conformance:v0.6:memory-object:minimal",
+  "title": "OMP memory object, editors' draft v0.6, minimal profile",
+  "description": "Written from Part 1 (1.1-1.4), 3.1.1, 3.1.4, 3.2 and 3.7 of editors' draft v0.6 (2026-11-09). Encodes only base text: the field table of 1.3 and the contributor table of 3.1.1. Proposed (I-n / U-n) blocks are NOT encoded here; see schema/proposals/. The draft is not adopted.",
+  "type": "object",
+  "required": ["identifier", "media_type", "created_at", "body"],
+  "additionalProperties": true,
+  "$comment": "additionalProperties stays true: 1.3 says implementations MAY add fields and unknown fields MUST be preserved.",
+  "x-sections": {
+    "(record)": "1.3 required tier / 3.7 minimal profile",
+    "identifier": "1.3", "path": "1.3", "title": "1.3", "protocol_version": "1.3",
+    "media_type": "1.3 (MUST be a valid MIME type)", "stub": "1.1, 1.3", "tags": "1.3", "scope": "1.3",
+    "created_at": "1.3", "valid_from": "1.3", "valid_until": "1.3", "version": "1.3, 3.3.2",
+    "updated_at": "1.3", "checksum": "1.3", "provenance": "3.1.1", "evidence": "3.1.4",
+    "links": "3.2", "weight": "1.3", "body": "1.1, 1.3"
+  },
+  "properties": {
+    "identifier": { "type": "string", "minLength": 1 },
+    "path": { "type": "string" },
+    "title": { "type": "string" },
+    "protocol_version": { "type": "string" },
+    "media_type": { "$ref": "#/$defs/mime" },
+    "stub": { "type": "boolean" },
+    "tags": { "$ref": "#/$defs/strings" },
+    "scope": { "$ref": "#/$defs/strings" },
+    "created_at": { "$ref": "#/$defs/timestamp" },
+    "valid_from": { "$ref": "#/$defs/timestamp" },
+    "valid_until": { "$ref": "#/$defs/timestamp" },
+    "version": { "$comment": "1.3: opaque, with a declared comparator (3.3.2). Any JSON value passes here; proposal I-4 narrows it to a scalar." },
+    "updated_at": { "$ref": "#/$defs/timestamp" },
+    "checksum": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*:[0-9A-Fa-f]+$", "$comment": "1.3: string, algorithm:hex." },
+    "provenance": { "type": "array", "items": { "$ref": "#/$defs/contributor" } },
+    "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } },
+    "links": { "type": "array", "items": { "$ref": "#/$defs/link" } },
+    "weight": { "type": "number", "$comment": "1.3: float, unbounded. JSON number." },
+    "body": { "type": "string", "$comment": "1.3: string. Structured and binary bodies are I-17." }
+  },
+  "$defs": {
+    "strings": { "type": "array", "items": { "type": "string" } },
+    "timestamp": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}[Tt ]\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?([Zz]|[+-]\\d{2}(:?\\d{2})?)?$",
+      "$comment": "1.3 says ISO 8601 timestamp without naming a profile, so a missing offset passes the schema; the runner warns on it and checks the calendar date."
+    },
+    "mime": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}(\\s*;\\s*[A-Za-z0-9!#$&^_.+-]+=(\"[^\"]*\"|[A-Za-z0-9!#$&^_.+-]+))*$",
+      "$comment": "type/subtype per RFC 6838, optional parameters."
+    },
+    "contributor": {
+      "type": "object",
+      "required": ["id", "kind"],
+      "$comment": "3.1.1: id and kind are required keys; unknown keys are kept.",
+      "properties": {
+        "id": { "type": "string", "minLength": 1 },
+        "kind": { "enum": ["human", "agent", "system"] },
+        "contribution": { "type": "string" },
+        "ai_usage": { "type": "string" },
+        "name": { "type": "string" },
+        "at": { "$ref": "#/$defs/timestamp" }
+      }
+    },
+    "evidence": {
+      "$comment": "3.1.4: a reference, or a plain string when the source is not addressable. The object's keys are not fixed in base text (U-2 proposes them), so any non-empty string or any object passes.",
+      "oneOf": [
+        { "type": "string", "minLength": 1 },
+        { "type": "object" }
+      ]
+    },
+    "link": {
+      "$comment": "3.2: links: [{target, rel}]. rel is not required in base text.",
+      "type": "object",
+      "required": ["target"],
+      "properties": {
+        "target": { "type": "string", "minLength": 1 },
+        "rel": { "type": "string" },
+        "dangling": { "type": "boolean" }
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+PyYAML==6.0.3
+jsonschema==4.25.1
+pytest==8.4.2
+hatchling==1.27.0
+mcp==1.30.0

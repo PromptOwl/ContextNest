@@ -14,3 +14,5 @@ local_vault
 # pnpm workspace member).
 fixtures
 plugins
+# The Python OMP bridge has its own Docker image (integrations/omp/docker/).
+integrations
