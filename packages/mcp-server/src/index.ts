@@ -352,7 +352,11 @@ function wouldPublish(opName: string, args: Record<string, unknown>): boolean {
   return args.status === undefined || args.status === "published";
 }
 
-async function runGatedWrite(opName: string, args: Record<string, unknown>) {
+async function runGatedWrite(
+  opName: string,
+  args: Record<string, unknown>,
+  options?: { includeFrontmatter?: boolean },
+) {
   // An explicit create id outside nodes/ would land where discovery never looks
   // (list, search and agents would not see it). Re-root it and say so.
   let placement: string | undefined;
@@ -373,11 +377,19 @@ async function runGatedWrite(opName: string, args: Record<string, unknown>) {
   }
   try {
     const result = (await api.run(opName, withClientDefaults(input), opCtx())) as Record<string, unknown>;
-    const withPlacement = placement ? { ...result, placement } : result;
+    const doc =
+      options?.includeFrontmatter && !result.suggestion_id && typeof result.id === "string"
+        ? await storage.readDocument(result.id).catch(() => null)
+        : null;
+    const withMeta = {
+      ...result,
+      ...(doc ? { frontmatter: doc.frontmatter } : {}),
+      ...(placement ? { placement } : {}),
+    };
     if (result && result.held_for_review === true) {
-      return toolResult({ ...withPlacement, review: heldReviewNotice(String(result.id)) });
+      return toolResult({ ...withMeta, review: heldReviewNotice(String(result.id)) });
     }
-    return toolResult(withPlacement);
+    return toolResult(withMeta);
   } catch (err) {
     return toolError(err);
   }
@@ -430,35 +442,12 @@ function deprecated(canonical: string, description: string): string {
 
 // ─── Tool: vault_info ──────────────────────────────────────────────────────────
 
-tool("vault_info", deprecated("context_init", "It returns this plus what the vault holds. Get vault identity (CONTEXT.md) and configuration summary"), {}, async () => {
-  const contextMd = await storage.readContextMd();
-  const config = await storage.readConfig();
-
-  return {
-    content: [
-      {
-        type: "text" as const,
-        text: JSON.stringify(
-          {
-            vault_path: vaultPath,
-            context_md: contextMd || "(no CONTEXT.md found)",
-            config: config
-              ? {
-                name: config.name,
-                description: config.description,
-                servers: config.servers
-                  ? Object.keys(config.servers)
-                  : [],
-              }
-              : null,
-          },
-          null,
-          2,
-        ),
-      },
-    ],
-  };
-});
+tool(
+  "vault_info",
+  deprecated("context_init", "It returns this plus what the vault holds. Get vault identity (CONTEXT.md) and configuration summary"),
+  {},
+  async () => runOp("context_init", {}),
+);
 
 // ─── Tool: resolve ─────────────────────────────────────────────────────────────
 
@@ -535,11 +524,7 @@ tool(
     tag: z.string().optional().describe("Filter by tag"),
   },
   async ({ path, type, status, tag }) => {
-    // includeRetired so callers can list rejected docs; default filter
-    // (rejected hidden) still applies only when status filter is not set
-    // to "rejected" — match below handles both cases.
-    let docs = await storage.discoverDocuments({ includeRetired: true });
-
+    const input: Record<string, unknown> = {};
     if (path) {
       // Segment boundary, not a bare startsWith: "nodes/his" must not match
       // "nodes/history". A trailing slash or .md from a caller pasting a file
@@ -549,40 +534,23 @@ tool(
       const bare = path.replace(/\.md$/, "");
       let end = bare.length;
       while (end > 0 && bare[end - 1] === "/") end--;
-      const prefix = normalizeDocumentId(bare.slice(0, end));
-      docs = docs.filter((d) => d.id === prefix || d.id.startsWith(`${prefix}/`));
+      try {
+        input.folder = normalizeDocumentId(bare.slice(0, end));
+      } catch (err) {
+        return toolError(err);
+      }
     }
-    if (type) docs = docs.filter((d) => (d.frontmatter.type || "document") === type);
-    if (status) {
-      const wanted = normalizeStatus(status);
-      docs = docs.filter((d) => (d.frontmatter.status || "draft") === wanted);
-    } else {
-      // No explicit filter — preserve default retrieval semantics (hide rejected).
-      docs = docs.filter((d) => d.frontmatter.status !== "rejected");
+    if (type !== undefined) input.type = type;
+    if (status !== undefined) input.status = normalizeStatus(status);
+    if (tag !== undefined) input.tag = tag;
+    try {
+      const res = (await api.run("context_list", withClientDefaults(input), opCtx())) as {
+        documents: unknown[];
+      };
+      return toolResult(res.documents);
+    } catch (err) {
+      return toolError(err);
     }
-    if (tag) {
-      const normalizedTag = tag.startsWith("#") ? tag : `#${tag}`;
-      docs = docs.filter((d) => d.frontmatter.tags?.includes(normalizedTag));
-    }
-
-    return {
-      content: [
-        {
-          type: "text" as const,
-          text: JSON.stringify(
-            docs.map((d) => ({
-              id: d.id,
-              title: d.frontmatter.title,
-              type: d.frontmatter.type || "document",
-              status: d.frontmatter.status || "draft",
-              tags: d.frontmatter.tags,
-            })),
-            null,
-            2,
-          ),
-        },
-      ],
-    };
   },
 );
 
@@ -830,56 +798,32 @@ tool(
     hops: z.number().optional().describe("Graph traversal depth from search results (default: 2)"),
     full: z.boolean().optional().describe("Force full-load mode for body-level search (default: false)"),
   },
-  async ({ query, hops, full }) => {
-    const selector = `contextnest://search/${query.replace(/\s+/g, "+")}`;
-    const engine = new GraphQueryEngine(storage);
-    const result = await engine.query(selector, {
-      hops: hops ?? 2,
-      full: full ?? false,
-    });
-
-    return {
-      content: [
-        {
-          type: "text" as const,
-          text: JSON.stringify(
-            {
-              documents: result.documents.map((d) => ({
-                id: d.id,
-                title: d.frontmatter.title,
-                description: d.frontmatter.description,
-                type: d.frontmatter.type || "document",
-                ...(d.integrity ? { integrity: d.integrity } : {}),
-                body: d.body,
-              })),
-              traversal: {
-                mode: result.mode,
-                hops_used: result.hopsUsed,
-                nodes_traversed: result.nodesTraversed,
-              },
-            },
-            null,
-            2,
-          ),
-        },
-      ],
-    };
+  async ({ query }) => {
+    try {
+      const res = (await api.run("context_search", withClientDefaults({ query }), opCtx())) as {
+        results: unknown[];
+        count: number;
+        mode?: string;
+      };
+      return toolResult({
+        documents: res.results,
+        total: res.count,
+        traversal: { mode: res.mode ?? "lexical" },
+      });
+    } catch (err) {
+      return toolError(err);
+    }
   },
 );
 
 // ─── Tool: verify_integrity ────────────────────────────────────────────────────
 
-tool("verify_integrity", deprecated("context_verify", "Verify integrity of all hash chains in the vault"), {}, async () => {
-  const report = await storage.verifyVaultIntegrity();
-  return {
-    content: [
-      {
-        type: "text" as const,
-        text: JSON.stringify(report, null, 2),
-      },
-    ],
-  };
-});
+tool(
+  "verify_integrity",
+  deprecated("context_verify", "Verify integrity of all hash chains in the vault"),
+  {},
+  async () => runOp("context_verify", {}),
+);
 
 // ─── Tool: list_checkpoints ────────────────────────────────────────────────────
 
@@ -919,57 +863,26 @@ tool(
     version: z.number().describe("Version number to reconstruct"),
   },
   async ({ path, version }) => {
-    const id = normalizeDocumentId(path);
-    const vm = new VersionManager(storage);
-    const content = await vm.reconstructVersion(id, version);
-    // Plain-text tool, so the verdict can only travel as text: a tampered
-    // version chain puts the warning line ahead of the content (additive —
-    // intact output is byte-identical). Chain only; the live body is not what
-    // this serves. No live node to check against → no verdict.
-    const live = await storage.readDocument(id).catch(() => null);
-    const integrity = live
-      ? await storage.verifyServedDocument(live, { checkBody: false })
-      : undefined;
-
-    return {
-      content: [
-        {
-          type: "text" as const,
-          text: withIntegrityWarning(content, integrity),
-        },
-      ],
-    };
+    try {
+      const id = normalizeDocumentId(path);
+      const res = (await api.run("context_reconstruct", withClientDefaults({ id, version }), opCtx())) as {
+        content: string;
+        integrity?: Parameters<typeof withIntegrityWarning>[1];
+      };
+      // Plain-text tool, so the verdict travels as text ahead of the content.
+      return {
+        content: [
+          {
+            type: "text" as const,
+            text: withIntegrityWarning(res.content, res.integrity),
+          },
+        ],
+      };
+    } catch (err) {
+      return toolError(err);
+    }
   },
 );
-
-/**
- * The deprecated write tools below predate the operation catalog and call
- * storage/publish directly, bypassing the catalog executors' vault lock. Any
- * legacy client could therefore race a locked `context_update` and corrupt
- * the checkpoint chain. Wrapping here keeps their wire output byte-identical
- * while closing the gap; new tools go through the catalog and need nothing.
- */
-const lockedHandler = <T>(fn: () => Promise<T>): Promise<T> =>
-  withVaultLock(storage.root, fn);
-
-/**
- * Structure rules (§11.1) for the legacy writers below. They write storage
- * directly instead of through the catalog executors, so without this they
- * would be a way around every rule. Returns the error result, or null to go on.
- */
-async function structureRefusal(
-  check: (
-    rules: NonNullable<Awaited<ReturnType<typeof enforcedStructure>>>,
-  ) => ReturnType<typeof checkDocument> | Promise<ReturnType<typeof checkDocument>>,
-) {
-  try {
-    const rules = await enforcedStructure(storage);
-    if (rules) enforceStructure(rules, await check(rules));
-    return null;
-  } catch (err) {
-    return toolError(err);
-  }
-}
 
 // ─── Tool: create_document ─────────────────────────────────────────────────
 
@@ -1027,178 +940,41 @@ tool(
     output_format,
     source,
     view,
-  }) =>
-    lockedHandler(async () => {
-      const resolvedBody = resolveBodyAlias(body, bodyAlias);
-      if (!resolvedBody.ok) return validationError(resolvedBody.error);
+  }) => {
+    const resolvedBody = resolveBodyAlias(body, bodyAlias);
+    if (!resolvedBody.ok) return validationError(resolvedBody.error);
 
-      // Mirror the CLI: bare slugs default into nodes/ so a doc created via MCP
-      // lands in the same place as one created via `ctx add` (single source of
-      // truth — normalizeDocumentId in the engine). A folder discovery never
-      // scans would hide the document from list, search and agents, so re-root
-      // it under nodes/ and say so, as `ctx add` does.
-      const requested = normalizeDocumentId(path);
-      const placed = rerootForDiscovery(requested, await storage.detectLayout());
-      const id = placed.id;
-      const placement = placed.rerooted ? placementNote(requested, id) : undefined;
-      // Never under .context/, .versions/, _suggestions/ or the root packs/ —
-      // the same guard every catalog write runs.
-      try {
-        assertWritableDocumentId(id);
-      } catch (err) {
-        return toolError(err);
-      }
+    let id: string;
+    try {
+      id = normalizeDocumentId(path);
+    } catch (err) {
+      return toolError(err);
+    }
 
-      // Check if document already exists
-      try {
-        await storage.readDocument(id);
-        return {
-          content: [{ type: "text" as const, text: JSON.stringify({ error: `Document "${id}" already exists` }) }],
-          isError: true,
-        };
-      } catch {
-        // Document doesn't exist, good to proceed
-      }
-
-      const tagList = tags ? tags.map((t) => (t.startsWith("#") ? t : `#${t}`)) : undefined;
-      // version omitted — publishDocument owns version assignment (spec §6:
-      // "version managed automatically by publish"). Pre-setting it caused
-      // create-with-publish to land on v=2 instead of v=1.
-      const frontmatter: Frontmatter = {
-        title,
-        type,
-        ...(description !== undefined ? { description } : {}),
-        status: "draft",
-        created_at: new Date().toISOString(),
-        ...(tagList ? { tags: tagList } : {}),
-      };
-
-      // Settle the typed blocks BEFORE anything is written. `source` and `skill`
-      // are required by one type and forbidden on the others, and until now this
-      // tool built a skill block but had no source equivalent — so a type:source
-      // node was written with no block, published fine, and then failed every
-      // update it was ever given, with no parameter able to supply the field.
-      try {
-        applyTypedBlocks(frontmatter, {
-          type,
-          ...(source !== undefined ? { source } : {}),
-          ...(view !== undefined ? { view } : {}),
-          ...(trigger !== undefined ? { trigger } : {}),
-          ...(tools_required !== undefined ? { tools_required } : {}),
-          ...(output_format !== undefined ? { output_format } : {}),
-          defaultTrigger: `when asked to ${title.toLowerCase()}`,
-        });
-      } catch (err) {
-        return validationError(err instanceof Error ? err.message : String(err));
-      }
-      // Skill defaults this tool has always filled in and context_create does not.
-      if (frontmatter.skill) {
-        frontmatter.skill = {
-          inputs: [],
-          tools_required: [],
-          output_format: "markdown",
-          guard_rails: [],
-          ...frontmatter.skill,
-        };
-      }
-
-      const node: ContextNode = {
-        id,
-        filePath: "",
-        frontmatter,
-        body: resolvedBody.body ? `\n${resolvedBody.body}\n` : `\n# ${title}\n\n`,
-        rawContent: "",
-      };
-
-      // Validate BEFORE the write, not after. Create used to skip validation
-      // entirely, which is what let an invalid node reach disk in the first
-      // place; checking here means a bad create leaves nothing to clean up.
-      const validation = validateDocument(node);
-      if (!validation.valid) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ error: "Validation failed", errors: validation.errors }, null, 2),
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      const refused = await structureRefusal((rules) =>
-        checkDocument(rules, structureView(id, node)),
-      );
-      if (refused) return refused;
-
-      // Review gate, same as context_create: held as pending_review, unversioned
-      // (approval publishes v1). The legacy tool must not be a way around it.
-      if ((await vaultReviewMode()) === "on") {
-        node.frontmatter.status = "pending_review";
-        await storage.writeDocument(id, serializeDocument(node));
-        await storage.regenerateIndex({ changedIds: [id] });
-        return toolResult({
-          id,
-          frontmatter: node.frontmatter,
-          held_for_review: true,
-          message: "Document created and held for review (status: pending_review). Not published.",
-          review: heldReviewNotice(id),
-          ...(placement ? { placement } : {}),
-        });
-      }
-
-      const content = serializeDocument(node);
-      // Folders this write creates get their required contents, as with
-      // context_create (a held create above is scaffolded when it is approved).
-      const rules = await enforcedStructure(storage);
-      const created = rules ? await missingFolders(storage, id) : null;
-      await storage.writeDocument(id, content);
-
-      // Auto-publish: bump version, create version entry & checkpoint.
-      // If publish fails after writeDocument succeeded, roll back the file
-      // so the next create attempt isn't blocked by orphan state.
-      let result;
-      try {
-        result = await publishDocument(storage, id, {
-          editedBy: "mcp@contextnest.local",
-          note: "Created via MCP server",
-          // Derived attribution only — the legacy tools take no `client` of
-          // their own (additive parity with the catalog tools, per CLAUDE.md).
-          client: defaultClient(),
-        });
-      } catch (err) {
-        try {
-          await storage.deleteDocument(id);
-        } catch {
-          // best-effort cleanup; surface original publish error regardless
-        }
-        throw err;
-      }
-
-      await storage.regenerateIndex({ changedIds: [id], latestCheckpoint: result.checkpoint, docs: result.vaultDocs });
-      if (rules && created) await scaffoldFolders(storage, rules, created);
-
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify(
-              {
-                id: result.node.id,
-                frontmatter: result.node.frontmatter,
-                version: result.node.frontmatter.version,
-                checkpoint: result.checkpointNumber,
-                chain_hash: result.versionEntry.chain_hash,
-                message: "Document created and published successfully",
-                ...(placement ? { placement } : {}),
-              },
-              null,
-              2,
-            ),
-          },
-        ],
-      };
-    }),
+    const content = resolvedBody.body ? `\n${resolvedBody.body}\n` : `\n# ${title}\n\n`;
+    const input: Record<string, unknown> = {
+      id,
+      title,
+      type,
+      content,
+      ...(description !== undefined ? { description } : {}),
+      ...(tags !== undefined ? { tags } : {}),
+      ...(type === "skill"
+        ? {
+            trigger: trigger ?? `when asked to ${title.toLowerCase()}`,
+            tools_required: tools_required ?? [],
+            output_format: output_format ?? "markdown",
+          }
+        : {
+            ...(trigger !== undefined ? { trigger } : {}),
+            ...(tools_required !== undefined ? { tools_required } : {}),
+            ...(output_format !== undefined ? { output_format } : {}),
+          }),
+      ...(source !== undefined ? { source } : {}),
+      ...(view !== undefined ? { view } : {}),
+    };
+    return runGatedWrite("context_create", input, { includeFrontmatter: true });
+  },
 );
 
 // ─── Tool: update_document ─────────────────────────────────────────────────
@@ -1269,236 +1045,35 @@ tool(
     trigger,
     tools_required,
     output_format,
-  }) =>
-    lockedHandler(async () => {
-      const resolvedBody = resolveBodyAlias(body, bodyAlias);
-      if (!resolvedBody.ok) return validationError(resolvedBody.error);
-      const id = normalizeDocumentId(path);
-      // Before any write — the file is written before the publish that would
-      // otherwise be the first to refuse a reserved path.
-      try {
-        await assertWritableDocumentPath(storage.root, id);
-      } catch (err) {
-        return toolError(err);
-      }
-      let doc = await storage.readDocument(id);
+  }) => {
+    const resolvedBody = resolveBodyAlias(body, bodyAlias);
+    if (!resolvedBody.ok) return validationError(resolvedBody.error);
 
-      // Normalize caller-supplied status to canonical before any guard or
-      // write. Aliases (`cancelled`, `superseded`, `review`, `active`, …)
-      // collapse here so the disk store and downstream tools only ever see
-      // canonical values.
-      const normalizedStatus = status !== undefined ? normalizeStatus(status) : undefined;
+    let id: string;
+    try {
+      id = normalizeDocumentId(path);
+    } catch (err) {
+      return toolError(err);
+    }
 
-      // Review gate, same as context_update: a write that would publish is held.
-      // An edit to a published node builds on its current held proposal (so a
-      // second held edit carries the first) and is staged, never written in place.
-      const hold =
-        (normalizedStatus === undefined || normalizedStatus === "published") &&
-        (await vaultReviewMode()) === "on";
-      const holdAsSuggestion = hold && isPublished(doc);
-      const proposal = holdAsSuggestion ? await currentReviewProposal(storage, id) : null;
-      if (proposal) doc = parseDocument(doc.filePath, proposal.proposedRaw, id);
-      // What the edit starts from, before `doc` is mutated in place below —
-      // structure rules refuse only what the edit newly breaks.
-      const before = structureView(id, doc);
-
-      // Refuse content edits on rejected docs unless the caller explicitly
-      // names a new status (revive to draft/pending_review/approved/published,
-      // or no-op re-rejection). Mirrors the engine guard in publish.ts and
-      // forces callers to declare intent before content changes land.
-      if (isRejected(doc) && normalizedStatus === undefined) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify(
-                {
-                  error: `Document "${id}" is rejected — set status (draft|pending_review|approved|published|rejected) before further updates`,
-                  code: "REJECTED_DOCUMENT",
-                },
-                null,
-                2,
-              ),
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      // Update frontmatter fields
-      if (title !== undefined) doc.frontmatter.title = title;
-      // An empty string CLEARS the description: over a JSON wire an absent key
-      // cannot be told apart from "leave this alone", so without the convention
-      // a caller has no way to remove one.
-      if (description !== undefined) {
-        if (description === "") delete doc.frontmatter.description;
-        else doc.frontmatter.description = description;
-      }
-      if (normalizedStatus !== undefined) doc.frontmatter.status = normalizedStatus;
-      if (tags !== undefined) {
-        doc.frontmatter.tags = tags.map((t) => (t.startsWith("#") ? t : `#${t}`));
-      }
-      // Settle the typed blocks against the node's POST-write type — the one
-      // passed in this call, or the one it already carries. Without this an
-      // existing type:source node has no way to gain the block rule 9 demands,
-      // and every update it is ever given fails validation.
-      const nextType = type ?? doc.frontmatter.type ?? "document";
-      if (type !== undefined) doc.frontmatter.type = nextType;
-      try {
-        applyTypedBlocks(doc.frontmatter, {
-          type: nextType,
-          ...(source !== undefined ? { source } : {}),
-          ...(view !== undefined ? { view } : {}),
-          ...(trigger !== undefined ? { trigger } : {}),
-          ...(tools_required !== undefined ? { tools_required } : {}),
-          ...(output_format !== undefined ? { output_format } : {}),
-        });
-      } catch (err) {
-        return validationError(err instanceof Error ? err.message : String(err));
-      }
-      doc.frontmatter.updated_at = new Date().toISOString();
-
-      // Update body if provided. A pdf node's body is its extracted text —
-      // same refusal as context_update: change the PDF, not the text.
-      if (resolvedBody.body !== undefined && doc.frontmatter.type === "pdf") {
-        return validationError(
-          `${id} is a PDF node: its body is the text extracted from the PDF and cannot be edited directly. Use context_import_pdf with this id to import a new version.`,
-        );
-      }
-      if (resolvedBody.body !== undefined) {
-        doc.body = `\n${resolvedBody.body}\n`;
-      }
-
-      // Validate before writing
-      const validation = validateDocument(doc);
-      if (!validation.valid) {
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify({ error: "Validation failed", errors: validation.errors }, null, 2),
-            },
-          ],
-          isError: true,
-        };
-      }
-      const refused = await structureRefusal((rules) =>
-        checkUpdate(rules, before, structureView(id, doc)),
-      );
-      if (refused) return refused;
-      // A publishing edit is judged as its publish will be (a never-published
-      // document in full), before the file is written.
-      if (!hold && (normalizedStatus === undefined || normalizedStatus === "published")) {
-        const refusedPublish = await structureRefusal(async (rules) => {
-          await assertStructurePublish(storage, rules, doc);
-          return [];
-        });
-        if (refusedPublish) return refusedPublish;
-      }
-
-      if (hold) {
-        let suggestionId: string | undefined;
-        if (holdAsSuggestion) {
-          // The proposal keeps its published status: that is what approval publishes.
-          doc.frontmatter.status = "published";
-          const staged = await stageReviewHold(storage, {
-            documentId: id,
-            proposedRawContent: serializeDocument(doc),
-            actor: "mcp@contextnest.local",
-            ...(doc.frontmatter.zone ? { zone: doc.frontmatter.zone } : {}),
-            docTier: doc.frontmatter.governance ?? "standard",
-            supersedes: proposal ? [proposal.suggestionId] : [],
-          });
-          suggestionId = staged?.suggestionId;
-        }
-        // Not published yet, or published but never sealed (no history to
-        // diff against): held in place as pending_review.
-        if (!suggestionId) {
-          doc.frontmatter.status = "pending_review";
-          await storage.writeDocument(id, serializeDocument(doc));
-          await storage.regenerateIndex({ changedIds: [id] });
-        }
-        return toolResult({
-          id,
-          held_for_review: true,
-          ...(suggestionId ? { suggestion_id: suggestionId } : { frontmatter: doc.frontmatter }),
-          message: suggestionId
-            ? "Edit held for review. The published version keeps serving until it is approved."
-            : "Document held for review (status: pending_review). Not published.",
-          review: reviewHeldMessage(id),
-        });
-      }
-
-      const content = serializeDocument(doc);
-      await storage.writeDocument(id, content);
-
-      // Metadata-only paths — any non-published status set is treated as
-      // a lifecycle transition, not a content release. Skip publishDocument
-      // entirely (rejected would throw REJECTED_DOCUMENT) and don't cut a
-      // new version. Only an explicit `published` or no-status update falls
-      // through to the publish flow below.
-      if (
-        normalizedStatus === "rejected" ||
-        normalizedStatus === "approved" ||
-        normalizedStatus === "pending_review" ||
-        normalizedStatus === "draft"
-      ) {
-        await storage.regenerateIndex({ changedIds: [id] });
-        const message =
-          normalizedStatus === "rejected"
-            ? "Document retired (status: rejected). No new version cut."
-            : normalizedStatus === "pending_review"
-              ? "Document submitted for review (status: pending_review). No new version cut."
-              : normalizedStatus === "approved"
-                ? "Document marked approved. No new version cut — call publish_document to release."
-                : "Document reverted to draft. No new version cut.";
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify(
-                {
-                  id,
-                  frontmatter: doc.frontmatter,
-                  message,
-                },
-                null,
-                2,
-              ),
-            },
-          ],
-        };
-      }
-
-      // Auto-publish: bump version, create version entry & checkpoint
-      const result = await publishDocument(storage, id, {
-        editedBy: "mcp@contextnest.local",
-        note: "Updated via MCP server",
-        client: defaultClient(),
-      });
-
-      await storage.regenerateIndex({ changedIds: [id], latestCheckpoint: result.checkpoint, docs: result.vaultDocs });
-
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify(
-              {
-                id: result.node.id,
-                frontmatter: result.node.frontmatter,
-                version: result.node.frontmatter.version,
-                checkpoint: result.checkpointNumber,
-                chain_hash: result.versionEntry.chain_hash,
-                message: "Document updated and published successfully",
-              },
-              null,
-              2,
-            ),
-          },
-        ],
-      };
-    }),
+    const normalizedStatus = status !== undefined ? normalizeStatus(status) : undefined;
+    const wrappedBody = resolvedBody.body !== undefined ? `\n${resolvedBody.body}\n` : undefined;
+    const input: Record<string, unknown> = {
+      id,
+      ...(title !== undefined ? { title } : {}),
+      ...(description !== undefined ? { description } : {}),
+      ...(tags !== undefined ? { tags } : {}),
+      ...(normalizedStatus !== undefined ? { status: normalizedStatus } : {}),
+      ...(wrappedBody !== undefined ? { content: wrappedBody } : {}),
+      ...(type !== undefined ? { type } : {}),
+      ...(source !== undefined ? { source } : {}),
+      ...(view !== undefined ? { view } : {}),
+      ...(trigger !== undefined ? { trigger } : {}),
+      ...(tools_required !== undefined ? { tools_required } : {}),
+      ...(output_format !== undefined ? { output_format } : {}),
+    };
+    return runGatedWrite("context_update", input, { includeFrontmatter: true });
+  },
 );
 
 // ─── Tool: delete_document ─────────────────────────────────────────────────
@@ -1509,39 +1084,13 @@ tool(
   {
     path: z.string().describe("Document path (e.g., 'nodes/api-design')"),
   },
-  async ({ path }) =>
-    lockedHandler(async () => {
-      const id = normalizeDocumentId(path);
-
-      // A required file goes last, as with context_delete (§11.1.1).
-      try {
-        await assertStructureDelete(storage, id);
-      } catch (err) {
-        return toolError(err);
-      }
-
-      // Same delete as context_delete: throws DOCUMENT_NOT_FOUND for a missing
-      // id, and appends an audit-only record (§6.3.4). Additive: the path
-      // stays reusable, so legacy callers see the same behaviour as before.
-      const result = await deleteDocumentWithTombstone(storage, id, {
-        reasonCode: "user_request",
-        deletedBy: "mcp@contextnest.local",
-      });
-      await storage.regenerateIndex({ changedIds: [id] });
-
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify(
-              { id, title: result.title, message: "Document deleted successfully" },
-              null,
-              2,
-            ),
-          },
-        ],
-      };
-    }),
+  async ({ path }) => {
+    try {
+      return await runOp("context_delete", { id: normalizeDocumentId(path) });
+    } catch (err) {
+      return toolError(err);
+    }
+  },
 );
 
 // ─── Tool: publish_document ────────────────────────────────────────────────
@@ -1557,44 +1106,26 @@ tool(
     author: z.string().optional().default("mcp@contextnest.local").describe("Author email"),
     note: z.string().optional().describe("Version note"),
   },
-  async ({ path, author, note }) =>
-    lockedHandler(async () => {
+  async ({ path, author, note }) => {
+    try {
       const id = normalizeDocumentId(path);
-
-      const result = await publishDocument(storage, id, {
-        editedBy: author,
-        note,
-        client: defaultClient(),
-      });
-
-      await storage.regenerateIndex({ changedIds: [id], latestCheckpoint: result.checkpoint, docs: result.vaultDocs });
-
-      return {
-        content: [
-          {
-            type: "text" as const,
-            text: JSON.stringify(
-              {
-                id,
-                version: result.node.frontmatter.version,
-                checkpoint: result.checkpointNumber,
-                chain_hash: result.versionEntry.chain_hash,
-                message: "Document published successfully",
-              },
-              null,
-              2,
-            ),
-          },
-        ],
-      };
-    }),
+      const result = await api.run(
+        "context_publish",
+        withClientDefaults({ id, ...(note !== undefined ? { note } : {}) }),
+        { ...opCtx(), actor: author },
+      );
+      return toolResult(result);
+    } catch (err) {
+      return toolError(err);
+    }
+  },
 );
 
 // ─── Tool: stage_drift_suggestion ──────────────────────────────────────────
 
 tool(
   "stage_drift_suggestion",
-  "Capture an out-of-band edit (live file drifted from last-approved bytes) as a staged suggestion under _suggestions/. Does NOT modify the canonical document or hash chain. Pair with verify_integrity → approve_suggestion or reject_suggestion to resolve drift.",
+  "Capture an out-of-band edit (live file drifted from last-approved bytes) as a staged suggestion under _suggestions/. Does NOT modify the canonical document or hash chain. Pair with context_verify → approve_suggestion or reject_suggestion to resolve drift.",
   {
     path: z.string().describe("Document path (e.g., 'nodes/api-design')"),
     actor: z.string().optional().describe("Opaque actor identity recorded in suggestion meta. Defaults to 'local-mcp'."),
@@ -1711,7 +1242,7 @@ tool(
 
     // approveSuggestion releases the lock it took; the index update after it
     // must hold it too, or a concurrent write loses its manifest update.
-    await lockedHandler(() => storage.regenerateIndex({ changedIds: [id] }));
+    await withVaultLock(storage.root, () => storage.regenerateIndex({ changedIds: [id] }));
 
     return {
       content: [

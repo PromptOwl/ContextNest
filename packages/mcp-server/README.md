@@ -161,7 +161,7 @@ It is a label, never an identity claim — `clientInfo.name` is your self-report
 
 ### Deprecated tools
 
-Registered and behaving exactly as before, so existing clients keep working. They will be removed in a future major.
+Registered for backward compatibility, delegating to the canonical `context_*` operations while preserving legacy parameter and response shapes. They will be removed in a future major.
 
 | Deprecated | Use instead |
 |------|-------------|
@@ -188,21 +188,21 @@ When a live file drifts from its last-approved bytes, these tools capture and re
 | `approve_suggestion` | Apply a staged suggestion: patch, bump version, write new canonical bytes, archive under `_archive/approved/` |
 | `reject_suggestion` | Reject a staged suggestion: archive under `_archive/rejected/`, emit a chain event (reason required for audit trail) |
 
-Typical flow: `verify_integrity` detects drift → `stage_drift_suggestion` → `list_suggestions` → `approve_suggestion` or `reject_suggestion`.
+Typical flow: `context_verify` detects drift → `stage_drift_suggestion` → `list_suggestions` → `approve_suggestion` or `reject_suggestion`.
 
 ### Selector Grammar
 
-The `resolve` tool takes a selector. One-liner:
+`context_query` (and the deprecated `resolve` alias) takes a selector. One-liner:
 
 ```
 #tag  type:X  status:X  pack:id  contextnest://path   ·   combine with + (AND)  | (OR)  - (NOT)  ( ) to group
 ```
 
-Example: `resolve({ selector: "(#api | #auth) + status:published - #deprecated" })`. Full grammar in the [specification](https://github.com/PromptOwl/context-nest-spec).
+Example: `context_query({ query: "(#api | #auth) + status:published - #deprecated" })`. Full grammar in the [specification](https://github.com/PromptOwl/context-nest-spec).
 
 ### Graph Traversal
 
-The `resolve`, `search`, and `read_pack` tools support graph-aware queries:
+`context_query`, `context_resolve`, and `read_pack` support graph-aware queries:
 
 - **`hops`** (number, default: 2) — Controls traversal depth from matched documents. More hops = more context loaded, slower. Fewer hops = faster, less context.
 - **`full`** (boolean, default: false) — Bypass graph traversal and load all documents (legacy mode).
