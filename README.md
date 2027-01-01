@@ -853,7 +853,7 @@ Every tool above also takes an optional `client` object — `{ agent, session_id
 | `list_checkpoints` | List recent checkpoints |
 | `context_review` | Controls the review gate. It can `list` held writes, `approve` or `reject` one by `id`, and turn the gate `off` or `on`. |
 
-**Deprecated tools** — still registered and unchanged, so existing clients keep working; removed in a future major:
+**Deprecated tools** — still registered and delegating to the canonical `context_*` operations so existing clients keep working; removed in a future major:
 
 | Deprecated | Use instead |
 |---|---|
